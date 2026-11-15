@@ -1,0 +1,942 @@
+<title>The Lighthouse Keeper's Secret</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Spectral:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+/* Layout: one-screen game. A tower cross-section on the left moves between floors;
+   the room fills the middle; narration and the satchel sit under it. Papers and locks open as sheets. */
+:root{
+  color-scheme:dark;
+  --ink:#0a1118;      /* night outside the glass */
+  --deep:#111d28;     /* panels */
+  --slate:#1f3442;    /* raised surfaces */
+  --line:#2c4756;     /* hairlines */
+  --mist:#8fa7ad;     /* quiet text */
+  --bone:#e9dfc6;     /* main text, paper */
+  --paper-ink:#2a2118;
+  --lamp:#f4b24a;     /* oil-lamp amber: the one accent */
+  --brass:#b58a45;
+  --signal:#e0553c;   /* danger, the clock running out */
+  --display:'IM Fell English SC','IM Fell English',Georgia,serif;
+  --print:'IM Fell English',Georgia,'Times New Roman',serif;
+  --body:'Spectral',Georgia,'Times New Roman',serif;
+  --hand:'Caveat','Segoe Print','Bradley Hand',cursive;
+}
+html,body{height:100%}
+body{background:var(--ink);color:var(--bone);font-family:var(--body);font-size:16px;line-height:1.5;overflow:hidden}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+
+.app{height:100%;display:flex;flex-direction:column;gap:8px;padding-block:10px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  max-width:1560px;margin:0 auto}
+
+/* HUD */
+.hud{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hud-title{display:flex;flex-direction:column;line-height:1.15;min-width:0;margin-right:auto}
+.hud-name{font-family:var(--display);font-size:1.25rem;letter-spacing:.04em;color:var(--bone)}
+.hud-floor{font-size:.85rem;color:var(--mist);font-style:italic}
+.clock{display:flex;align-items:baseline;gap:8px;padding:2px 12px;border:1px solid var(--line);border-radius:4px;background:var(--deep)}
+.clock-label{font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--mist)}
+.clock-time{font-family:var(--display);font-size:1.7rem;font-variant-numeric:tabular-nums;color:var(--lamp);min-width:4.2ch;text-align:right}
+.clock.warn .clock-time{color:var(--signal)}
+.clock.over{border-color:var(--signal)}
+.clock.over .clock-time{color:var(--signal)}
+.hud-btns{display:flex;gap:6px;flex-wrap:wrap}
+.btn{background:var(--slate);border:1px solid var(--line);border-radius:4px;padding:6px 12px;font-size:.92rem;color:var(--bone)}
+.btn:hover{border-color:var(--brass)}
+.btn.primary{background:var(--lamp);border-color:var(--lamp);color:#1a1208;font-weight:600}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.quiet{background:transparent}
+
+/* Stage */
+.stage{flex:1;min-height:0;display:flex;gap:10px}
+.tower{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;width:108px;flex:none;padding-bottom:4px}
+.tower::before{content:"";width:0;height:0;border-left:22px solid transparent;border-right:22px solid transparent;border-bottom:20px solid var(--slate)}
+.tower button{border:1px solid var(--line);background:var(--deep);color:var(--mist);font-family:var(--display);font-size:.78rem;letter-spacing:.03em;padding:14px 2px;border-radius:2px;line-height:1.1}
+.tower button:nth-of-type(1){width:66%}
+.tower button:nth-of-type(2){width:78%}
+.tower button:nth-of-type(3){width:90%}
+.tower button:nth-of-type(4){width:100%}
+.tower button[aria-current="true"]{background:var(--lamp);border-color:var(--lamp);color:#1a1208}
+.tower button:disabled{opacity:.38;cursor:not-allowed}
+.tower button:not(:disabled):not([aria-current="true"]):hover{border-color:var(--brass);color:var(--bone)}
+.scene-scroll{flex:1;min-width:0;min-height:0;border-radius:4px;background:#05090d;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#scene{width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
+.hs{cursor:pointer;transition:filter .15s}
+.hs:hover,.hs:focus-visible{filter:brightness(1.32) drop-shadow(0 0 7px rgba(244,178,74,.55))}
+.hs:focus{outline:none}
+.tx{pointer-events:none}
+.sc{font-family:var(--display)}
+.fell{font-family:var(--print)}
+.handf{font-family:var(--hand)}
+.rain{animation:rain .5s linear infinite}
+@keyframes rain{to{transform:translateY(120px)}}
+.flashwin{opacity:0;pointer-events:none}
+body.flash .flashwin{animation:flash .8s}
+@keyframes flash{0%{opacity:0}8%{opacity:.8}20%{opacity:.1}32%{opacity:.55}100%{opacity:0}}
+.blink{animation:blink 2.4s steps(1) infinite}
+@keyframes blink{0%,55%{opacity:1}56%,100%{opacity:.12}}
+.beams{transform-origin:800px 360px;animation:sweep 6s ease-in-out infinite}
+@keyframes sweep{0%,100%{transform:scaleX(1)}50%{transform:scaleX(-1)}}
+
+.caption{min-height:3.2em;padding:8px 14px;background:var(--deep);border:1px solid var(--line);border-radius:4px;font-size:1rem;max-width:none}
+.caption em{color:var(--lamp);font-style:italic}
+.inv{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:54px}
+.inv-label{font-family:var(--display);letter-spacing:.08em;color:var(--mist);font-size:.9rem}
+.inv-empty{color:var(--mist);font-style:italic;font-size:.9rem}
+.slot{display:flex;align-items:center;gap:6px;background:var(--deep);border:1px solid var(--line);border-radius:4px;padding:4px 10px 4px 6px;font-size:.88rem}
+.slot svg{width:34px;height:34px;flex:none}
+.slot.held{border-color:var(--lamp);background:#2b2414;box-shadow:0 0 0 1px var(--lamp)}
+
+/* Sheets (papers, locks, puzzles) */
+.overlay{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(4,8,12,.8);
+  padding:max(12px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));overflow:auto}
+.sheet{width:min(820px,100%);max-height:100%;overflow:auto;background:var(--deep);border:1px solid var(--line);border-radius:6px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.sheet-head{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--deep);z-index:2}
+.sheet-head h2{margin:0;font-family:var(--display);font-weight:400;font-size:1.25rem;letter-spacing:.04em;flex:1;text-wrap:balance}
+.sheet-body{padding:16px;display:flex;flex-direction:column;gap:14px}
+.sheet-body p{margin:0;max-width:65ch}
+.blurb{color:var(--bone)}
+.fine{color:var(--mist);font-size:.88rem;font-style:italic}
+.lockmsg{min-height:1.5em;color:var(--lamp);font-style:italic}
+
+.paper{background:#e4d9be;color:var(--paper-ink);padding:22px 26px;border-radius:2px;font-family:var(--print);font-size:1.08rem;line-height:1.5;box-shadow:inset 0 0 40px rgba(120,90,40,.25)}
+.paper h3{font-family:var(--display);font-weight:400;text-align:center;margin:0 0 4px;font-size:1.35rem;letter-spacing:.05em;text-wrap:balance}
+.paper .sub{text-align:center;font-style:italic;margin:0 auto 12px;font-size:.95rem}
+.paper p{max-width:62ch}
+.paper p+p{margin-top:.7em}
+.paper.hand{font-family:var(--hand);font-size:1.5rem;line-height:1.3}
+.paper.hand .date{font-weight:700;display:block;margin-bottom:.2em}
+.paper table{border-collapse:collapse;margin:0 auto;font-variant-numeric:tabular-nums}
+.paper th,.paper td{padding:3px 16px;border-bottom:1px solid rgba(42,33,24,.25);text-align:right}
+.paper th:first-child,.paper td:first-child{text-align:left}
+.paper th{font-family:var(--display);font-weight:400;letter-spacing:.05em}
+.tablewrap{overflow-x:auto}
+.calpage{width:220px;margin:0 auto;text-align:center;background:#efe6cf;color:var(--paper-ink);font-family:var(--display);box-shadow:0 6px 16px rgba(0,0,0,.5)}
+.calpage .m{background:#a63d2c;color:#f3e9d2;padding:6px;letter-spacing:.12em}
+.calpage .d{font-size:6.5rem;line-height:1.05}
+.calpage .w{padding-bottom:12px;letter-spacing:.12em}
+.rules ol{margin:0;padding-left:1.6em}
+.rules li{margin:.25em 0}
+.rules.grille{background:#b08a55;box-shadow:inset 0 0 0 6px #9b7745}
+.rules.grille h3,.rules.grille .sub,.rules.grille li,.rules.grille li::marker{color:transparent}
+.rules.grille .hole{color:var(--paper-ink);background:#e4d9be;box-shadow:0 0 0 3px #e4d9be,0 0 0 5px #6b5326;border-radius:1px}
+.pager{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pager span{color:var(--mist);font-size:.9rem}
+.flaggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:12px}
+.flaggrid figure{margin:0;text-align:center}
+.flaggrid svg{width:100%;height:auto;display:block}
+.flaggrid figcaption{font-family:var(--display);font-size:1.2rem}
+.morse{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:4px 18px}
+.morse div{display:flex;gap:10px;align-items:center;border-bottom:1px solid rgba(42,33,24,.2);padding:2px 0}
+.morse b{font-family:var(--display);font-weight:400;font-size:1.2rem;width:1.2em}
+.morse span{letter-spacing:.18em;font-size:1.05rem;white-space:nowrap}
+.docsvg{width:100%;height:auto;display:block;border-radius:2px}
+
+.dials{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.dial{display:flex;flex-direction:column;align-items:center;gap:4px}
+.dial button{background:var(--slate);border:1px solid var(--line);border-radius:4px;width:60px;height:34px;font-size:.9rem}
+.dial button:hover{border-color:var(--brass)}
+.dial .val{width:60px;height:72px;display:grid;place-items:center;font-family:var(--display);font-size:2.4rem;color:#1a1208;background:linear-gradient(180deg,#8a6a2e,#e0c27a 45%,#d9b86a 55%,#8a6a2e);border-radius:4px;font-variant-numeric:tabular-nums}
+.dial .ring{padding:5px;border-radius:8px}
+.dial .dlabel{font-size:.74rem;letter-spacing:.12em;text-transform:uppercase;color:var(--mist)}
+.c-green .ring{background:#2fae68}.c-white .ring{background:#eeeade}.c-red .ring{background:#d2412f}.c-amber .ring{background:#f0a52a}
+
+.compass{display:grid;grid-template-columns:repeat(3,72px);grid-template-rows:repeat(3,72px);gap:6px;justify-content:center}
+.compass button{background:radial-gradient(circle at 35% 30%,#e0c27a,#8a6a2e);border:1px solid #5b4420;border-radius:50%;color:#1a1208;font-family:var(--display);font-size:1.2rem}
+.compass button:active{filter:brightness(.85)}
+.compass .rose{display:grid;place-items:center;color:var(--brass);font-size:2rem}
+.pips{display:flex;gap:8px;justify-content:center}
+.pips i{width:16px;height:16px;border-radius:50%;border:2px solid var(--brass);display:block}
+.pips i.on{background:var(--lamp);border-color:var(--lamp)}
+.shake{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-6px)}50%{transform:translateX(6px)}75%{transform:translateX(-4px)}}
+
+.vessels{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;align-items:end}
+.vessel{display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center}
+.vname{font-family:var(--display);letter-spacing:.04em}
+.vglass{width:84px;border:3px solid var(--brass);border-top:none;border-radius:0 0 8px 8px;display:flex;align-items:flex-end;background:#0a1118}
+.vfill{width:100%;background:linear-gradient(180deg,#f0cf78,#c9962e);border-radius:0 0 5px 5px;transition:height .25s}
+.vamt{color:var(--lamp);font-variant-numeric:tabular-nums;min-height:1.5em}
+.vbtns{display:flex;flex-direction:column;gap:5px;width:100%}
+.vbtns .btn{font-size:.85rem;padding:5px 8px}
+
+.scope{max-width:520px;width:100%;margin:0 auto;touch-action:none;cursor:grab}
+.scope:active{cursor:grabbing}
+.scopectl{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.scopectl p{flex:1;text-align:center;min-width:0;font-style:italic;min-height:3em}
+
+.drum{display:flex;gap:26px;justify-content:center;flex-wrap:wrap}
+.drum .grp{display:flex;gap:8px;padding:10px;border:1px solid var(--line);border-radius:6px;background:#0a1118}
+.peg{width:64px;height:84px;background:var(--slate);border:1px solid var(--line);border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;color:var(--mist)}
+.peg i{display:block;height:14px;border-radius:7px;background:linear-gradient(180deg,#e0c27a,#8a6a2e);width:14px;transition:width .15s}
+.peg.long i{width:46px}
+.reading{text-align:center;color:var(--lamp);font-family:var(--display);letter-spacing:.06em}
+
+.wire{background:#efe3b8;color:var(--paper-ink);padding:18px 22px;font-family:'Courier New',Courier,monospace;border-radius:2px;display:flex;flex-direction:column;gap:12px}
+.wire .wirehead{border-bottom:2px solid var(--paper-ink);padding-bottom:6px;letter-spacing:.1em;font-weight:700}
+.wire h3{margin:0;font-size:1.05rem;letter-spacing:.06em;text-transform:uppercase}
+.wire .tier{border-left:3px solid #a63d2c;padding-left:10px}
+.wire .btn{background:#2a2118;color:#efe3b8;border-color:#2a2118;font-family:var(--body);text-align:left}
+.wire .btn.primary{background:#a63d2c;border-color:#a63d2c;color:#fff}
+.wire .fine{color:#5b4a36}
+.hintlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.notelist{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+textarea{width:100%;min-height:120px;background:#e4d9be;color:var(--paper-ink);border:none;border-radius:2px;padding:10px 12px;font-family:var(--hand);font-size:1.4rem;line-height:1.25;resize:vertical}
+h3.lbl{margin:0;font-family:var(--display);font-weight:400;letter-spacing:.06em;color:var(--mist);font-size:1rem}
+
+/* Intro and endings */
+.cover{width:min(760px,100%);max-height:100%;overflow:auto;background:var(--deep);border:1px solid var(--line);border-radius:6px}
+.cover svg.banner{display:block;width:100%;height:clamp(96px,24vh,215px)}
+.cover-body{padding:18px 22px 22px;display:flex;flex-direction:column;gap:12px}
+.cover h1{margin:0;font-family:var(--display);font-weight:400;font-size:clamp(1.7rem,5vw,2.5rem);letter-spacing:.03em;line-height:1.1;text-wrap:balance}
+.cover .dateline{color:var(--lamp);font-style:italic;margin:0}
+.cover p{margin:0;max-width:65ch}
+.cover ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px;max-width:65ch}
+.cover .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;position:sticky;bottom:0;background:var(--deep);padding-block:12px;margin-bottom:-12px;border-top:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stats div{border:1px solid var(--line);border-radius:4px;padding:8px 12px}
+.stats b{display:block;font-family:var(--display);font-weight:400;font-size:1.5rem;color:var(--lamp);font-variant-numeric:tabular-nums}
+.stats span{font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--mist)}
+.story{font-family:var(--print);font-size:1.12rem}
+
+@media (max-aspect-ratio:1/1){
+  .stage{flex-direction:column}
+  .tower{flex-direction:row-reverse;width:auto;align-items:stretch;justify-content:stretch;padding:0}
+  .tower::before{display:none}
+  .tower button,.tower button:nth-of-type(n){width:auto;flex:1;padding:8px 2px}
+  .scene-scroll{overflow-x:auto;justify-content:flex-start}
+  #scene{height:100%;width:auto;aspect-ratio:16/9;flex:none}
+  .hud-name{font-size:1.05rem}
+}
+@media (prefers-reduced-motion:reduce){
+  .rain,.blink,.beams,.shake{animation:none}
+  body.flash .flashwin{animation:none}
+}
+</style>
+
+<div class="app" id="app">
+  <header class="hud">
+    <div class="hud-title"><span class="hud-name">Sable Point Light</span><span class="hud-floor" id="floorName">Storeroom</span></div>
+    <div class="clock" id="clock"><span class="clock-label">to midnight</span><span class="clock-time" id="time">60:00</span></div>
+    <div class="hud-btns">
+      <button class="btn" id="btnHint">Hint</button>
+      <button class="btn" id="btnNotes">Notes</button>
+      <button class="btn" id="btnSound">Sound: on</button>
+      <button class="btn" id="btnPause">Pause</button>
+    </div>
+  </header>
+  <div class="stage">
+    <nav class="tower" id="tower" aria-label="Floors of the lighthouse"></nav>
+    <div class="scene-scroll"><svg id="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet" role="group" aria-label="The room"></svg></div>
+  </div>
+  <div class="caption" id="caption" aria-live="polite"></div>
+  <div class="inv" id="inv" aria-label="Satchel"></div>
+</div>
+
+<div class="overlay" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <div class="sheet-head"><h2 id="mTitle"></h2><button class="btn" id="mClose">Close</button></div>
+    <div class="sheet-body" id="mBody"></div>
+  </div>
+</div>
+<div class="overlay" id="cover" hidden></div>
+
+<script>
+(() => {
+'use strict';
+const KEY = 'sablepoint.v1';
+const DURATION = 60 * 60 * 1000;
+const $ = s => document.querySelector(s);
+const FLOORS = [
+  { name: 'Storeroom', short: 'Store', intro: 'The storeroom at the foot of the tower. Oil, oilskins, and an iron gate across the stair.' },
+  { name: "Keeper's Quarters", short: 'Quarters', intro: "The keeper's quarters. One bed, one stove, and thirty years of one man's habits." },
+  { name: 'Watch Room', short: 'Watch', intro: 'The watch room. Brass, glass, and the sea coming through the walls like a drum.' },
+  { name: 'Lantern Room', short: 'Lantern', intro: 'The lantern room. The great lens stands dark, and the whole storm is pressed against the glass.' }
+];
+const fresh = () => ({
+  v: 1, started: false, elapsed: 0, since: null, paused: false, floor: 0, seen: [0],
+  f: {}, inv: [], held: null, notes: [], hints: {}, hintCount: 0,
+  locks: { gate: ['0', '0', '0'], chest: ['A', 'A', 'A', 'A'], safe: ['0', '0', '0', '0'], drawer: ['0', '0', '0', '0'] },
+  compass: [], jug: { a: 0, b: 0, c: 0 }, mir: [0, 1, 0, 0, 0, 1, 1, 0, 0], drum: [0, 0, 0, 0, 0, 0, 0],
+  scratch: '', won: false, lost: false, endTime: null, sound: true, grilleOn: true, jpage: 0
+});
+let S = fresh();
+
+/* ---------- persistence ---------- */
+const elapsed = () => S.elapsed + (S.since ? Date.now() - S.since : 0);
+const snapshot = () => Object.assign({}, S, { elapsed: elapsed(), since: null, held: null });
+function save() { try { localStorage.setItem(KEY, JSON.stringify(snapshot())); } catch (e) {} }
+function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.v === 1) return d; } catch (e) {} return null; }
+function wipe() { try { localStorage.removeItem(KEY); } catch (e) {} }
+
+/* ---------- sound (all synthesised) ---------- */
+const A = { ctx: null };
+function audioInit() {
+  if (A.ctx) return;
+  try {
+    const C = window.AudioContext || window.webkitAudioContext; A.ctx = new C();
+    A.master = A.ctx.createGain(); A.master.gain.value = S.sound ? 0.6 : 0; A.master.connect(A.ctx.destination);
+    const len = A.ctx.sampleRate * 2, buf = A.ctx.createBuffer(1, len, A.ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    A.noise = buf;
+    const rain = A.ctx.createBufferSource(); rain.buffer = buf; rain.loop = true;
+    const bp = A.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 0.35;
+    const rg = A.ctx.createGain(); rg.gain.value = 0.07; rain.connect(bp); bp.connect(rg); rg.connect(A.master); rain.start();
+    const wind = A.ctx.createBufferSource(); wind.buffer = buf; wind.loop = true; wind.playbackRate.value = 0.5;
+    const lp = A.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260;
+    const wg = A.ctx.createGain(); wg.gain.value = 0.16;
+    const lfo = A.ctx.createOscillator(); lfo.frequency.value = 0.09; const lg = A.ctx.createGain(); lg.gain.value = 0.1;
+    lfo.connect(lg); lg.connect(wg.gain); lfo.start();
+    wind.connect(lp); lp.connect(wg); wg.connect(A.master); wind.start();
+  } catch (e) { A.ctx = null; }
+}
+function tone(freq, dur, type, vol, delay) {
+  if (!A.ctx) return; const t = A.ctx.currentTime + (delay || 0);
+  const o = A.ctx.createOscillator(), g = A.ctx.createGain(); o.type = type || 'sine'; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.2, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(A.master); o.start(t); o.stop(t + dur + 0.05);
+}
+function sfx(n) {
+  if (!A.ctx) return;
+  if (n === 'click') tone(520, 0.06, 'triangle', 0.12);
+  else if (n === 'pick') { tone(660, 0.1, 'triangle', 0.16); tone(990, 0.16, 'triangle', 0.12, 0.08); }
+  else if (n === 'good') { tone(392, 0.25, 'sine', 0.2); tone(523, 0.25, 'sine', 0.2, 0.14); tone(784, 0.5, 'sine', 0.18, 0.28); }
+  else if (n === 'bad') tone(110, 0.22, 'sawtooth', 0.1);
+  else if (n === 'horn') { tone(98, 2.4, 'sawtooth', 0.22); tone(147, 2.4, 'sawtooth', 0.12); }
+  else if (n === 'bell') { tone(880, 1.4, 'sine', 0.2); tone(1320, 1.0, 'sine', 0.08); }
+  else if (n === 'thunder') {
+    const t = A.ctx.currentTime, src = A.ctx.createBufferSource(); src.buffer = A.noise; src.playbackRate.value = 0.3;
+    const lp = A.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 140;
+    const g = A.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1.2, t + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
+    src.connect(lp); lp.connect(g); g.connect(A.master); src.start(t); src.stop(t + 3.4);
+  }
+}
+const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let stormTimer = null;
+function storm() {
+  clearTimeout(stormTimer);
+  stormTimer = setTimeout(() => {
+    if (S.started && !S.paused && !document.hidden) {
+      if (!reduceMotion) { document.body.classList.add('flash'); setTimeout(() => document.body.classList.remove('flash'), 850); }
+      setTimeout(() => sfx('thunder'), 500 + Math.random() * 1200);
+    }
+    storm();
+  }, 16000 + Math.random() * 22000);
+}
+
+/* ---------- items ---------- */
+const ic = inner => `<svg viewBox="0 0 40 40" aria-hidden="true">${inner}</svg>`;
+const ITEMS = {
+  key: { name: 'Small brass key', desc: 'A small brass key from the pocket of an oilskin.', icon: ic('<circle cx="12" cy="20" r="7" fill="none" stroke="#d9b86a" stroke-width="4"/><path d="M19 20h17M30 20v7M35 20v5" stroke="#d9b86a" stroke-width="4"/>') },
+  can: { name: 'Oil can', desc: 'An empty oil can. It would hold a gallon.', icon: ic('<path d="M10 16h18v18H10z" fill="#7d8a8f"/><path d="M28 20l9-8" stroke="#7d8a8f" stroke-width="4"/><rect x="15" y="10" width="8" height="6" fill="#5c676b"/>') },
+  canFull: { name: 'Oil can, charged', desc: 'Four pints of paraffin, measured exactly.', icon: ic('<path d="M10 16h18v18H10z" fill="#7d8a8f"/><path d="M10 25h18v9H10z" fill="#e0b445"/><path d="M28 20l9-8" stroke="#7d8a8f" stroke-width="4"/><rect x="15" y="10" width="8" height="6" fill="#5c676b"/>') },
+  tap: { name: 'Cask tap', desc: 'A brass tap for drawing oil from a cask.', icon: ic('<path d="M6 22h22v6H6z" fill="#d9b86a"/><path d="M26 22v-9M19 12h14" stroke="#d9b86a" stroke-width="5"/><path d="M8 28v7" stroke="#d9b86a" stroke-width="5"/>') },
+  crank: { name: 'Brass crank', desc: 'The winding crank for the clockwork that turns the lens.', icon: ic('<path d="M8 30V12h20" stroke="#d9b86a" stroke-width="5" fill="none"/><rect x="26" y="6" width="9" height="13" rx="3" fill="#6b4a2c"/><rect x="4" y="27" width="8" height="8" fill="#8a6a2e"/>') },
+  grille: { name: 'Punched card', desc: 'A stiff card with little windows cut in it. Pencilled on the back: “Lay me over the Rules. T.W.”', icon: ic('<rect x="7" y="5" width="26" height="30" fill="#b08a55"/><rect x="11" y="10" width="8" height="4" fill="#0a1118"/><rect x="22" y="17" width="7" height="4" fill="#0a1118"/><rect x="12" y="23" width="8" height="4" fill="#0a1118"/><rect x="20" y="29" width="8" height="4" fill="#0a1118"/>') },
+  lkey: { name: 'Iron key', desc: 'A heavy iron key on a tag marked LANTERN.', icon: ic('<circle cx="11" cy="20" r="8" fill="none" stroke="#8d989c" stroke-width="5"/><path d="M19 20h18M31 20v9M36 20v6" stroke="#8d989c" stroke-width="5"/>') },
+  prism: { name: 'Bullseye prism', desc: 'The centre panel of the great lens, heavy as a loaf and clear as water.', icon: ic('<circle cx="20" cy="20" r="15" fill="#8fd0c8" fill-opacity=".3" stroke="#9fd0c8" stroke-width="2"/><circle cx="20" cy="20" r="10" fill="none" stroke="#9fd0c8" stroke-width="2"/><circle cx="20" cy="20" r="5" fill="#cfe9e4"/>') },
+  matches: { name: 'Tin of matches', desc: 'Lifeboat matches in a wax-sealed tin. Bone dry.', icon: ic('<rect x="6" y="12" width="28" height="18" rx="2" fill="#a63d2c"/><rect x="10" y="16" width="20" height="10" fill="#e4d9be"/><path d="M14 21h12" stroke="#2a2118" stroke-width="2"/>') }
+};
+const has = id => S.inv.includes(id);
+function give(id) { if (!has(id)) S.inv.push(id); sfx('pick'); }
+function drop(id) { S.inv = S.inv.filter(x => x !== id); if (S.held === id) S.held = null; }
+function say(html) { $('#caption').innerHTML = html; }
+
+/* ---------- SVG helpers ---------- */
+const R = (x, y, w, h, f, e) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" ${e || ''}/>`;
+const H = (id, label, inner) => `<g class="hs" data-hs="${id}" tabindex="0" role="button" aria-label="${label}"><title>${label}</title>${inner}</g>`;
+const lines = (x, y, w, n, gap) => Array.from({ length: n }, (_, i) => R(x, y + i * gap, w * (i % 3 === 2 ? 0.7 : 1), 3, '#2a2118', 'opacity=".4"')).join('');
+let winN = 0;
+function pane(x, y, w, h) {
+  const id = 'cw' + (winN++);
+  return `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath><g clip-path="url(#${id})">${R(x, y, w, h, 'url(#gSky)')}${R(x, y - 120, w, h + 120, 'url(#pRain)', 'class="rain"')}${R(x, y, w, h, '#dcecff', 'class="flashwin"')}</g>${R(x, y, w, h, 'none', 'stroke="#10181e" stroke-width="14"')}<path d="M${x + w / 2} ${y}v${h}M${x} ${y + h / 2}h${w}" stroke="#10181e" stroke-width="6"/>`;
+}
+const DEFS = `<defs>
+<linearGradient id="gWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2932"/><stop offset="1" stop-color="#2a3a42"/></linearGradient>
+<pattern id="pStone" width="200" height="100" patternUnits="userSpaceOnUse"><path d="M0 1H200M0 51H200M60 0V50M160 50V100" stroke="#111b22" stroke-width="3" fill="none" opacity=".6"/></pattern>
+<linearGradient id="gFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b2b1e"/><stop offset="1" stop-color="#20160e"/></linearGradient>
+<radialGradient id="gLamp"><stop offset="0" stop-color="#f4b24a" stop-opacity=".4"/><stop offset=".5" stop-color="#f4b24a" stop-opacity=".1"/><stop offset="1" stop-color="#f4b24a" stop-opacity="0"/></radialGradient>
+<radialGradient id="gVig" cx=".5" cy=".45" r=".75"><stop offset=".5" stop-color="#05090d" stop-opacity="0"/><stop offset="1" stop-color="#05090d" stop-opacity=".82"/></radialGradient>
+<linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#131f29"/><stop offset="1" stop-color="#2d4a58"/></linearGradient>
+<pattern id="pRain" width="60" height="120" patternUnits="userSpaceOnUse"><path d="M14 0l-6 34M44 58l-7 40M28 26l-4 20" stroke="#bcd6df" stroke-width="2" opacity=".4"/></pattern>
+<linearGradient id="gBeamL" gradientUnits="userSpaceOnUse" x1="800" y1="0" x2="-300" y2="0"><stop offset="0" stop-color="#ffe7a8" stop-opacity=".34"/><stop offset="1" stop-color="#ffe7a8" stop-opacity="0"/></linearGradient>
+<linearGradient id="gBeamR" gradientUnits="userSpaceOnUse" x1="800" y1="0" x2="1900" y2="0"><stop offset="0" stop-color="#ffe7a8" stop-opacity=".34"/><stop offset="1" stop-color="#ffe7a8" stop-opacity="0"/></linearGradient>
+<linearGradient id="gEdge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#05090d"/><stop offset=".07" stop-color="#05090d" stop-opacity="0"/><stop offset=".93" stop-color="#05090d" stop-opacity="0"/><stop offset="1" stop-color="#05090d"/></linearGradient>
+<linearGradient id="gBrass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e0c27a"/><stop offset="1" stop-color="#8a6a2e"/></linearGradient>
+</defs>`;
+const base = () => `${R(0, 0, 1600, 900, 'url(#gWall)')}${R(0, 0, 1600, 700, 'url(#pStone)')}${R(0, 700, 1600, 200, 'url(#gFloor)')}<path d="M0 700H1600M0 722H1600M0 752H1600M0 794H1600M0 850H1600" stroke="#150d07" stroke-width="3" opacity=".8"/>`;
+const hang = x => `<path d="M${x} 0V72" stroke="#0c1216" stroke-width="4"/><path d="M${x - 22} 72h44l10 46h-64z" fill="#8a6a2e"/><ellipse cx="${x}" cy="106" rx="15" ry="19" fill="#ffe2a0"/>`;
+const mood = (x, y) => `<circle cx="${x}" cy="${y}" r="640" fill="url(#gLamp)" pointer-events="none"/>${R(0, 0, 1600, 900, 'url(#gVig)', 'pointer-events="none"')}${R(0, 0, 1600, 900, 'url(#gEdge)', 'pointer-events="none"')}`;
+
+function flag(L, x, y, w, h) {
+  const c = { r: '#c8372d', b: '#27489a', y: '#e9c53a', w: '#f3eee2', k: '#1b1b1b' };
+  const B = (fx, fy, fw, fh, col) => R(x + fx * w, y + fy * h, fw * w, fh * h, col);
+  const P = (pts, col) => `<polygon points="${pts.map(p => (x + p[0] * w) + ',' + (y + p[1] * h)).join(' ')}" fill="${col}"/>`;
+  let s = '';
+  if (L === 'A') s = B(0, 0, .5, 1, c.w) + P([[.5, 0], [1, 0], [.78, .5], [1, 1], [.5, 1]], c.b);
+  if (L === 'D') s = B(0, 0, 1, 1, c.y) + B(0, .25, 1, .5, c.b);
+  if (L === 'E') s = B(0, 0, 1, .5, c.b) + B(0, .5, 1, .5, c.r);
+  if (L === 'H') s = B(0, 0, .5, 1, c.w) + B(.5, 0, .5, 1, c.r);
+  if (L === 'K') s = B(0, 0, .5, 1, c.y) + B(.5, 0, .5, 1, c.b);
+  if (L === 'L') s = B(0, 0, .5, .5, c.y) + B(.5, 0, .5, .5, c.k) + B(0, .5, .5, .5, c.k) + B(.5, .5, .5, .5, c.y);
+  if (L === 'M') s = B(0, 0, 1, 1, c.b) + P([[0, 0], [.14, 0], [1, .82], [1, 1], [.86, 1], [0, .18]], c.w) + P([[1, 0], [1, .18], [.14, 1], [0, 1], [0, .82], [.86, 0]], c.w);
+  if (L === 'O') s = P([[0, 0], [1, 0], [1, 1]], c.r) + P([[0, 0], [0, 1], [1, 1]], c.y);
+  if (L === 'P') s = B(0, 0, 1, 1, c.b) + B(.3, .3, .4, .4, c.w);
+  if (L === 'S') s = B(0, 0, 1, 1, c.w) + B(.3, .3, .4, .4, c.b);
+  if (L === 'T') s = B(0, 0, .34, 1, c.r) + B(.33, 0, .34, 1, c.w) + B(.66, 0, .34, 1, c.b);
+  if (L === 'U') s = B(0, 0, .5, .5, c.r) + B(.5, 0, .5, .5, c.w) + B(0, .5, .5, .5, c.w) + B(.5, .5, .5, .5, c.r);
+  return s + (L === 'A' ? '' : R(x, y, w, h, 'none', 'stroke="#1b1b1b" stroke-opacity=".45"'));
+}
+
+/* ---------- rooms ---------- */
+function sStore() {
+  const f = S.f; let s = base();
+  s += H('door', 'Front door', `<path d="M70 700V380a120 120 0 0 1 240 0V700Z" fill="#3a2a1d"/><path d="M130 700V283M190 700V262M250 700V283" stroke="#271a10" stroke-width="4"/>${R(70, 430, 240, 20, '#20262a')}${R(70, 600, 240, 20, '#20262a')}<circle cx="272" cy="525" r="15" fill="none" stroke="#8a6a2e" stroke-width="6"/>`);
+  s += `<ellipse cx="200" cy="716" rx="200" ry="13" fill="#2f6f73" opacity=".4"/>`;
+  s += R(350, 244, 304, 12, '#2c1f14', 'rx="4"');
+  ['#b0923a', '#c4a548', '#a3862f'].forEach((c, i) => {
+    const x = 374 + i * 98;
+    s += H('coat' + (i + 1), 'Oilskin coat', `<circle cx="${x + 44}" cy="250" r="7" fill="#8a6a2e"/><path d="M${x + 44} 256q-34 4-44 40l-10 214h108l-10-214q-10-36-44-40z" fill="${c}"/><path d="M${x + 44} 264v244" stroke="#000" stroke-opacity=".2" stroke-width="3"/><rect x="${x + 4}" y="402" width="28" height="36" rx="4" fill="none" stroke="#000" stroke-opacity=".25" stroke-width="3"/>`);
+  });
+  s += `<path d="M420 700v-52h26v30q26 4 30 22z M530 700v-52h26v30q26 4 30 22z" fill="#12171b"/>`;
+  s += R(700, 160, 320, 310, '#4b3725', 'stroke="#2c1f14" stroke-width="10"');
+  s += H('tide', 'Tide table', `<g transform="rotate(-1.5 787 270)">${R(722, 184, 130, 172, '#e4d9be')}<text x="787" y="208" text-anchor="middle" class="tx sc" font-size="16" fill="#2a2118">TIDES</text>${lines(734, 222, 106, 9, 13)}</g>`);
+  s += H('cal', 'Calendar', `${R(736, 372, 96, 86, '#efe6cf')}${R(736, 372, 96, 22, '#a63d2c')}<text x="784" y="389" text-anchor="middle" class="tx sc" font-size="13" fill="#f3e9d2">OCTOBER</text><text x="784" y="442" text-anchor="middle" class="tx sc" font-size="46" fill="#2a2118">14</text>`);
+  s += H('rules', 'Rules for Light-Keepers', `${R(872, 180, 132, 272, '#ddd0b0')}<text x="938" y="206" text-anchor="middle" class="tx sc" font-size="17" fill="#2a2118">RULES</text>${lines(884, 224, 108, 16, 13)}`);
+  if (!f.cabinet) s += H('cabinet', 'Tool cabinet', `${R(1070, 190, 180, 280, '#4a3626', 'stroke="#2c1f14" stroke-width="6"')}${R(1082, 204, 74, 252, '#574030')}${R(1164, 204, 74, 252, '#574030')}<circle cx="1160" cy="340" r="9" fill="#d9b86a"/><path d="M1160 340v12" stroke="#0a1118" stroke-width="4"/>`);
+  else s += H('cabinet', 'Tool cabinet, open', `${R(1070, 190, 180, 280, '#0d1419', 'stroke="#2c1f14" stroke-width="6"')}${R(1070, 280, 180, 8, '#3a2a1d')}${R(1070, 375, 180, 8, '#3a2a1d')}${R(1046, 190, 26, 280, '#574030')}${R(1248, 190, 26, 280, '#574030')}`);
+  const cask = (x, id, label) => H(id, label + ' cask', `<path d="M${x + 15} 530h110q24 86 0 172h-110q-24-86 0-172z" fill="#5b4129"/><path d="M${x + 9} 556h122M${x + 9} 678h122" stroke="#20262a" stroke-width="9"/>${R(x + 14, 592, 112, 50, '#cdbb90')}<text x="${x + 70}" y="625" text-anchor="middle" class="tx sc" font-size="21" fill="#2a2118">${label.toUpperCase()}</text>`);
+  s += cask(690, 'cask1', 'Colza') + cask(850, 'cask2', 'Whale') + cask(1010, 'cask3', 'Paraffin');
+  s += `<path d="M1034 530l4-34h28l4 34z M1082 530l5-48h38l5 48z" fill="#b26a3c"/>`;
+  if (f.tap) s += `${R(1068, 652, 24, 12, '#d9b86a')}<path d="M1080 652v-12M1070 640h20M1080 664v10" stroke="#d9b86a" stroke-width="6"/>`;
+  // stair and gate
+  s += `<clipPath id="cArch"><path d="M1310 700V330a120 120 0 0 1 240 0V700Z"/></clipPath><path d="M1310 700V330a120 120 0 0 1 240 0V700Z" fill="#0a1016"/>`;
+  s += `<g clip-path="url(#cArch)">${Array.from({ length: 9 }, (_, i) => R(1310 + i * 26, 652 - i * 50, 260, 14, '#2c3d47')).join('')}</g>`;
+  if (!f.gate) {
+    s += H('gate', 'Stair gate', `<g clip-path="url(#cArch)"><path d="${Array.from({ length: 7 }, (_, i) => `M${1322 + i * 36} 200V700`).join('')}" stroke="#30383d" stroke-width="9"/><path d="M1310 330H1550M1310 640H1550" stroke="#30383d" stroke-width="12"/>${R(1310, 200, 240, 500, '#000', 'fill-opacity="0"')}</g>${R(1474, 476, 46, 40, 'url(#gBrass)', 'rx="5"')}<path d="M1484 476v-14a13 13 0 0 1 26 0v14" fill="none" stroke="#9aa5a9" stroke-width="7"/>`);
+  } else {
+    s += H('gate', 'Stair up to the quarters', `${R(1310, 200, 240, 500, '#000', 'fill-opacity="0"')}<path d="M1316 240V700M1330 232V700" stroke="#30383d" stroke-width="8"/>`);
+  }
+  s += H('note', "A note in the keeper's hand", `<g transform="rotate(-4 1380 400)">${R(1336, 344, 92, 116, '#e9dfc6')}<path d="M1348 366h66M1348 382h58M1348 398h66M1348 414h44M1348 438h30" stroke="#2a2118" stroke-opacity=".55" stroke-width="3"/><circle cx="1382" cy="350" r="5" fill="#a63d2c"/></g>`);
+  return s + hang(800) + mood(800, 130);
+}
+
+function sQuarters() {
+  const f = S.f; let s = base();
+  s += H('qwindow', 'Window', pane(70, 150, 140, 180));
+  const fl = [['H', 262, 229], ['O', 340, 238], ['M', 418, 237], ['E', 496, 226]];
+  s += H('bunting', 'Signal-flag bunting', `<path d="M230 215Q402 262 575 215" fill="none" stroke="#cdbb90" stroke-width="3"/>${fl.map(a => flag(a[0], a[1], a[2], 62, 44)).join('')}`);
+  s += H('bed', 'Bed', `${R(56, 470, 22, 230, '#3a2a1d')}${R(70, 620, 452, 40, '#4a3626')}${R(78, 572, 440, 50, '#cfc8b4')}<ellipse cx="140" cy="566" rx="56" ry="20" fill="#e3ddcb"/>${R(196, 556, 322, 70, '#6b3f3a', 'rx="6"')}<path d="M196 590h322M260 556v70M340 556v70M420 556v70" stroke="#4d2a27" stroke-width="3"/>${R(500, 600, 22, 100, '#3a2a1d')}${R(70, 660, 16, 40, '#3a2a1d')}`);
+  // stove
+  s += H('stove', 'Stove', `${R(628, 60, 24, 470, '#161b1f')}${R(588, 520, 104, 160, '#1d2226', 'rx="10"')}${R(606, 560, 68, 54, '#0c0f11', 'rx="4"')}<path d="M614 574h52M614 588h52M614 602h52" stroke="#d9652c" stroke-width="5" opacity=".85"/><path d="M596 680v22M684 680v22" stroke="#1d2226" stroke-width="10"/><ellipse cx="640" cy="512" rx="30" ry="14" fill="#5c676b"/><path d="M668 508q20-6 22-22" fill="none" stroke="#5c676b" stroke-width="6"/>`);
+  // chest
+  if (!f.chest) s += H('chest', 'Sea chest', `${R(356, 664, 190, 94, '#4a3626', 'stroke="#2c1f14" stroke-width="4"')}<path d="M356 664q95-44 190 0z" fill="#574030" stroke="#2c1f14" stroke-width="4"/><path d="M390 650v108M512 650v108" stroke="#20262a" stroke-width="10"/>${R(426, 672, 50, 30, 'url(#gBrass)', 'rx="3"')}<path d="M433 680v14M445 680v14M457 680v14M469 680v14" stroke="#2a2118" stroke-width="5"/>`);
+  else s += H('chest', 'Sea chest, open', `${R(356, 664, 190, 94, '#4a3626', 'stroke="#2c1f14" stroke-width="4"')}${R(366, 672, 170, 30, '#0d1419')}<path d="M356 664l14-70h190l-14 70z" fill="#574030" stroke="#2c1f14" stroke-width="4"/><path d="M390 664v94M512 664v94" stroke="#20262a" stroke-width="10"/>`);
+  // portrait and safe
+  if (!f.portrait) s += H('portrait', 'Portrait of a woman', `${R(736, 186, 148, 208, '#6b5326', 'stroke="#3d2f14" stroke-width="5"')}<ellipse cx="810" cy="290" rx="56" ry="84" fill="#25343a"/><path d="M764 372q46-80 92 0z" fill="#3d6b6f"/><circle cx="810" cy="270" r="24" fill="#dcbb9c"/><path d="M784 270q0-34 26-34t26 34q-8-20-26-20t-26 20z" fill="#4a2f22"/><path d="M798 304h24l-12 16z" fill="#efe6cf"/>`);
+  else {
+    s += `${R(716, 186, 22, 208, '#6b5326', 'stroke="#3d2f14" stroke-width="4"')}`;
+    s += H('portrait', f.safe ? 'Wall safe, open' : 'Wall safe', f.safe
+      ? `${R(752, 214, 124, 150, '#0a0f13', 'stroke="#30383d" stroke-width="8"')}${R(876, 214, 20, 150, '#30383d')}`
+      : `${R(752, 214, 124, 150, '#2a3238', 'stroke="#161b1f" stroke-width="8"')}${R(772, 250, 84, 30, 'url(#gBrass)', 'rx="3"')}<path d="M783 258v14M803 258v14M823 258v14M843 258v14" stroke="#2a2118" stroke-width="6"/><circle cx="814" cy="320" r="14" fill="#8d989c"/><path d="M814 320h20" stroke="#8d989c" stroke-width="7"/>`);
+  }
+  // chart, desk, journal
+  s += H('chart', 'Framed chart of the bay', `${R(930, 170, 240, 216, '#3a2a1d')}${R(942, 182, 216, 192, '#dccfae')}<path d="M942 182h46q10 30-4 62t10 60q8 36-8 70h-44z" fill="#bfae86"/><path d="M1040 200v160M1090 200v160M990 250h150M990 310h150" stroke="#2a2118" stroke-opacity=".2" stroke-width="2"/><circle cx="1072" cy="300" r="5" fill="#a63d2c"/><circle cx="1130" cy="212" r="14" fill="none" stroke="#2a2118" stroke-opacity=".5" stroke-width="2"/>`);
+  s += `${R(890, 530, 320, 18, '#574030')}${R(904, 548, 16, 152, '#3a2a1d')}${R(1180, 548, 16, 152, '#3a2a1d')}${R(920, 548, 260, 56, '#4a3626')}<circle cx="1050" cy="576" r="7" fill="#8a6a2e"/>`;
+  s += H('journal', "The keeper's journal", `<path d="M962 530l8-30h54l8 30z" fill="#efe6cf"/><path d="M1032 530l-8-30h54l8 30z" fill="#e4d9be"/><path d="M978 510h36M978 520h40M1040 510h34M1042 520h36" stroke="#2a2118" stroke-opacity=".5" stroke-width="2"/>${R(960, 528, 128, 6, '#6b3f3a')}`);
+  s += `<path d="M1136 530h40l-6-22h-28z" fill="#8a6a2e"/><ellipse cx="1156" cy="494" rx="11" ry="16" fill="#ffe2a0"/>`;
+  // bookshelf
+  s += `${R(1236, 206, 168, 494, '#3a2a1d')}${R(1248, 218, 144, 140, '#151c21')}${R(1248, 370, 144, 150, '#151c21')}${R(1248, 532, 144, 156, '#151c21')}`;
+  s += H('books', 'Other books', `${[[1252, 250, 20, 108, '#5b4129'], [1274, 262, 16, 96, '#3d5a3e'], [1322, 256, 22, 102, '#4b3725'], [1346, 270, 18, 88, '#5c676b'], [1366, 246, 22, 112, '#6b5326'], [1252, 404, 24, 116, '#4b3725'], [1278, 420, 18, 100, '#3d4a6b'], [1330, 410, 20, 110, '#5b4129'], [1352, 426, 36, 94, '#3d5a3e'], [1254, 580, 30, 108, '#5c676b'], [1288, 596, 24, 92, '#6b3f3a'], [1316, 572, 26, 116, '#4b3725'], [1346, 600, 40, 88, '#5b4129']].map(b => R(b[0], b[1], b[2], b[3], b[4])).join('')}`);
+  s += H('signals', 'A blue book: Code of Signals', `${R(1292, 240, 28, 118, '#27489a')}${R(1292, 262, 28, 8, '#d9b86a')}${R(1292, 330, 28, 8, '#d9b86a')}`);
+  s += H('manual', "A red book: Light-Keeper's Manual", `${R(1298, 396, 30, 124, '#a63d2c')}${R(1298, 416, 30, 6, '#e9dfc6')}${R(1298, 494, 30, 6, '#e9dfc6')}`);
+  // ladder and hatch
+  s += H('hatch', f.hatch ? 'Ladder up to the watch room' : 'Ladder and ceiling hatch', `<path d="M1452 700V120M1538 700V120" stroke="#574030" stroke-width="12"/><path d="${Array.from({ length: 10 }, (_, i) => `M1452 ${172 + i * 56}H1538`).join('')}" stroke="#4a3626" stroke-width="9"/>${f.hatch ? R(1420, 62, 150, 62, '#05090d', 'stroke="#2c1f14" stroke-width="6"') : R(1420, 62, 150, 62, '#3a2a1d', 'stroke="#2c1f14" stroke-width="6"') + '<circle cx="1495" cy="93" r="23" fill="url(#gBrass)"/><path d="M1495 76l6 17-6 17-6-17z" fill="#2a2118"/>'}`);
+  return s + mood(1100, 380);
+}
+
+function sWatch() {
+  const f = S.f; let s = base();
+  s += H('scope', 'Telescope', `${pane(70, 170, 290, 300)}<path d="M150 440L334 366" stroke="url(#gBrass)" stroke-width="26"/><path d="M146 442L170 432" stroke="#5b4420" stroke-width="34"/><path d="M250 408L196 700M250 408L262 700M250 408L326 700" stroke="#3a2a1d" stroke-width="8"/>`);
+  s += H('wwindow', 'Gallery window', pane(450, 150, 300, 230));
+  s += H('baro', 'Barometer', `${R(858, 180, 24, 130, '#4a3626', 'rx="8"')}<circle cx="870" cy="340" r="50" fill="#4a3626"/><circle cx="870" cy="340" r="38" fill="#efe6cf"/><path d="M870 340L842 322" stroke="#2a2118" stroke-width="4"/><circle cx="870" cy="340" r="5" fill="#8a6a2e"/>`);
+  // desk
+  s += `${R(390, 530, 420, 20, '#574030')}${R(404, 550, 18, 150, '#3a2a1d')}${R(778, 550, 18, 150, '#3a2a1d')}${R(422, 550, 356, 86, '#4a3626')}`;
+  const cols = ['#2fae68', '#eeeade', '#d2412f', '#f0a52a'];
+  s += H('drawer', f.drawer ? 'Desk drawer, open' : 'Desk drawer', f.drawer
+    ? `${R(510, 562, 180, 62, '#0a0f13', 'stroke="#2c1f14" stroke-width="4"')}${R(500, 610, 200, 34, '#574030', 'stroke="#2c1f14" stroke-width="4"')}`
+    : `${R(510, 562, 180, 62, '#574030', 'stroke="#2c1f14" stroke-width="4"')}${cols.map((c, i) => `<circle cx="${546 + i * 36}" cy="593" r="14" fill="${c}"/><circle cx="${546 + i * 36}" cy="593" r="8" fill="url(#gBrass)"/>`).join('')}`);
+  s += H('logbook', 'Station logbook', `${R(430, 506, 110, 24, '#27353c')}${R(436, 500, 98, 8, '#efe6cf')}${R(470, 512, 30, 10, '#d9b86a')}`);
+  s += H('telegraph', 'Telegraph set', `${R(610, 512, 170, 18, '#3a2a1d')}<circle cx="650" cy="486" r="26" fill="#efe3b8" stroke="#8a6a2e" stroke-width="6"/><path d="M676 492q30 6 28 40l-6 40" fill="none" stroke="#efe3b8" stroke-width="10"/>${R(720, 498, 50, 8, 'url(#gBrass)')}<circle cx="766" cy="494" r="9" fill="#12171b"/>`);
+  // test bench
+  s += H('bench', f.bench ? 'Test bench, case open' : "The keeper's test bench", `${R(960, 560, 300, 140, '#4a3626', 'stroke="#2c1f14" stroke-width="5"')}${R(980, 580, 120, 100, '#574030')}${R(1120, 580, 120, 100, '#574030')}${R(970, 430, 280, 130, '#0f1a22', 'stroke="#8a6a2e" stroke-width="7"')}<path d="M990 540l40-40M1050 460l40 40M1190 450l40 40" stroke="#cfe9e4" stroke-width="5"/>${f.bench ? '' : '<circle cx="1140" cy="495" r="34" fill="#8fd0c8" fill-opacity=".28" stroke="#9fd0c8" stroke-width="3"/><circle cx="1140" cy="495" r="20" fill="none" stroke="#9fd0c8" stroke-width="3"/><circle cx="1140" cy="495" r="8" fill="#cfe9e4"/>'}`);
+  // stair and iron door
+  s += H('ldoor', f.ldoor ? 'Stair up to the lantern room' : 'Iron door to the lantern room', `${Array.from({ length: 8 }, (_, i) => R(1290 + i * 30, 660 - i * 40, 290 - i * 30, 40, i % 2 ? '#2c3d47' : '#263540')).join('')}<path d="M1400 380V230a70 70 0 0 1 140 0V380Z" fill="${f.ldoor ? '#05090d' : '#2a3238'}" stroke="#161b1f" stroke-width="8"/>${f.ldoor ? '' : '<path d="M1400 280h140M1400 340h140" stroke="#161b1f" stroke-width="6"/><circle cx="1516" cy="312" r="9" fill="#0a0f13"/>'}`);
+  return s + hang(900) + mood(900, 130);
+}
+
+function sLantern() {
+  const f = S.f, lit = S.won; let s = R(0, 0, 1600, 900, '#0d1820');
+  s += `<clipPath id="cSky"><rect width="1600" height="560"/></clipPath><g clip-path="url(#cSky)">${R(0, 0, 1600, 560, 'url(#gSky)')}${R(0, 466, 1600, 94, '#0f1d26')}<path d="M0 480q60-8 120 0t120 0t120 0t120 0t120 0t120 0t120 0t120 0t120 0t120 0t120 0t120 0t120 0t120 0" fill="none" stroke="#2d4a58" stroke-width="3"/>${R(0, -120, 1600, 680, 'url(#pRain)', 'class="rain"')}${R(0, 0, 1600, 560, '#dcecff', 'class="flashwin"')}</g>`;
+  s += H('ship', 'Lights out at sea', `${R(1250, 425, 150, 60, '#000', 'fill-opacity="0"')}<path d="M1296 466h62l-8 9h-46z" fill="#070c11"/>${R(1322, 452, 8, 14, '#070c11')}<circle cx="1304" cy="462" r="3" fill="#f0d9a0"/><circle cx="1316" cy="462" r="3" fill="#f0d9a0"/><circle cx="1340" cy="462" r="3" fill="#f0d9a0"/><circle cx="1326" cy="446" r="3" fill="#fff6dc"/>`);
+  s += `<g stroke="#0a1116" fill="none">${Array.from({ length: 9 }, (_, i) => `<path d="M${i * 200} 0V560" stroke-width="12"/><path d="M${i * 200} 0l200 280l-200 280M${i * 200 + 200} 0l-200 280l200 280" stroke-width="5"/>`).join('')}</g>`;
+  s += `${R(0, 560, 1600, 140, '#1a252c')}<path d="M0 566H1600" stroke="#0a1116" stroke-width="10"/>${R(0, 700, 1600, 200, '#12191e')}<path d="M0 730H1600M0 770H1600M0 824H1600" stroke="#0a1116" stroke-width="3"/>`;
+  const lens = 'M650 600C606 430 660 210 800 130C940 210 994 430 950 600Z';
+  if (lit) s += `<g class="beams" pointer-events="none"><polygon points="800,360 -300,180 -300,540" fill="url(#gBeamL)"/><polygon points="800,360 1900,180 1900,540" fill="url(#gBeamR)"/></g><circle cx="800" cy="380" r="420" fill="url(#gLamp)" pointer-events="none"/>`;
+  s += H('lens', 'The great lens', `<clipPath id="cLens"><path d="${lens}"/></clipPath><path d="${lens}" fill="${lit ? '#ffe7a8' : '#8fd0c8'}" fill-opacity="${lit ? .4 : .13}" stroke="#9fd0c8" stroke-width="4"/><g clip-path="url(#cLens)" stroke="#9fd0c8" stroke-opacity=".45" stroke-width="3" fill="none"><path d="M600 200H1000M600 245H1000M600 475H1000M600 520H1000M600 560H1000"/><path d="M800 130Q700 330 716 600M800 130Q900 330 884 600M800 130Q610 330 668 600M800 130Q990 330 932 600"/></g>${f.prismIn
+    ? '<circle cx="800" cy="360" r="60" fill="#cfe9e4" fill-opacity=".3" stroke="#cfe9e4" stroke-width="4"/><circle cx="800" cy="360" r="42" fill="none" stroke="#cfe9e4" stroke-width="4"/><circle cx="800" cy="360" r="24" fill="none" stroke="#cfe9e4" stroke-width="4"/><circle cx="800" cy="360" r="9" fill="#eafaf6"/>'
+    : '<circle cx="800" cy="360" r="60" fill="#060a0e" stroke="#9fd0c8" stroke-width="3" stroke-dasharray="7 7"/>'}`);
+  s += H('burner', 'The burner', `${R(778, 520, 44, 70, 'url(#gBrass)', 'rx="4"')}<path d="M784 520q-10-44 16-70q26 26 16 70z" fill="#cfe9e4" fill-opacity=".22" stroke="#cfe9e4" stroke-width="3"/>${lit ? '<path d="M800 514q-14-20 0-46q14 26 0 46z" fill="#ffd27a"/>' : ''}`);
+  s += `${R(620, 600, 360, 100, '#232c32')}${R(620, 600, 360, 10, '#8a6a2e')}`;
+  s += H('reservoir', 'Oil reservoir', `${R(672, 610, 28, 14, '#6f5524')}${R(646, 622, 80, 68, 'url(#gBrass)', 'rx="6"')}${R(702, 634, 12, 44, f.oilIn ? '#f0cf78' : '#0a1118', 'rx="3"')}`);
+  s += H('clock', 'Clockwork winding shaft', `<circle cx="915" cy="654" r="32" fill="url(#gBrass)"/>${R(904, 643, 22, 22, '#0a1118')}${f.wound ? '<path d="M915 654h64v36" stroke="#e0c27a" stroke-width="11" fill="none"/><rect x="969" y="686" width="20" height="30" rx="5" fill="#6b4a2c"/>' : ''}`);
+  s += H('drum', 'Shutter drum', `${R(1130, 500, 270, 200, '#2c2018', 'stroke="#161009" stroke-width="5"')}${R(1150, 520, 230, 110, '#0b141a', 'stroke="#8a6a2e" stroke-width="4"')}${R(1172, 546, 186, 58, 'url(#gBrass)', 'rx="29"')}<path d="M1200 546v-10M1232 546v-10M1264 546v-10M1296 546v-10M1328 546v-10" stroke="#e0c27a" stroke-width="7"/><text x="1265" y="672" text-anchor="middle" class="tx sc" font-size="22" fill="#d9b86a">SIGNAL</text>`);
+  return s + R(0, 0, 1600, 900, 'url(#gVig)', 'pointer-events="none"') + R(0, 0, 1600, 900, 'url(#gEdge)', 'pointer-events="none"');
+}
+const SCENES = [sStore, sQuarters, sWatch, sLantern];
+
+/* ---------- papers ---------- */
+const P = ([d, t]) => `<p><span class="date">${d}</span>${t}</p>`;
+const JOURNAL = [
+  ['3 October', "Thirty years on this rock, come spring. Ada's bunting still hangs over the bed where she strung it our first winter. She said it spelled the only word a lighthouse ever needs to say. I told her the light says plenty. She laughed at me."],
+  ['10 October', "Sunday rounds in the dory, same as every week: out from the Light to the Bell Buoy, across to Gull Stack, down to Chapel Rock, along to the Wreck Buoy, and home to the Light. Ada says I could row it blind. I set the hatch lock to it years ago. Five turns of the compass, and no thief yet has rowed my rounds."],
+  ['12 October', "A man from Cray's salvage yard walked out at low water. Fifty pounds to let the lamp fail on Thursday night. The Marigold carries the bank's strongbox this crossing. She also carries Ada, home from her sister's. I showed him the door."],
+  ['14 October, half past ten', "They are back, three of them, with a boat. They'll not smash the lamp. They want it to look like neglect. So they mean to strip her, and I have stripped her first. The crank is in the sea chest. The bullseye is locked in my test bench. The matches are in the watch-room drawer, set as the buoys are numbered. The lantern key is where Ada keeps watch."],
+  ['14 October, later', "There is oil enough in the store if you know which cask and how much. The manual will tell you. And mind the drum: she must say what she has always said. The letter I keep with the key explains it. I am taking the dory to the bell buoy to ring it by hand. If you are reading this, friend, light her.  T.W."]
+];
+const MORSE = { A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..' };
+const RULES = [
+  'The lamp shall be lit at sunset and kept burning until sunrise.',
+  'The wick shall be trimmed every four hours and the chimney wiped clean.',
+  'The clockwork shall be wound every [two] hours without fail.',
+  'In fog the bell shall be struck once every thirty seconds.',
+  'No more than [six] gallons of oil shall be kept in the lantern.',
+  'The lens shall be polished each morning, all [nine] panels and the bullseye.',
+  'Keepers shall stand watch by turns of three hours.',
+  'No visitor shall be admitted after [eight] in the evening.',
+  'The keeper shall report to the Board on the first of each month.'
+];
+function chartSvg() {
+  const u = 46, o = 20, X = g => o + g * u, pt = (gx, gy, name, dx, dy, sym) => `${sym || `<circle cx="${X(gx)}" cy="${X(gy)}" r="5" fill="#2a2118"/>`}<text x="${X(gx) + (dx || 10)}" y="${X(gy) + (dy || 5)}" class="fell" font-style="italic" font-size="15" fill="#2a2118">${name}</text>`;
+  let s = `<svg class="docsvg" viewBox="0 0 560 470" role="img" aria-label="Chart of Sable Bay">${R(0, 0, 560, 470, '#e4d9be')}`;
+  s += `<path d="M0 0H112Q132 60 100 120Q78 200 120 262Q140 330 92 400Q80 440 100 470H0Z" fill="#cbbb92" stroke="#6b5a3a" stroke-width="2"/>`;
+  for (let i = 0; i <= 11; i++) s += `<path d="M${X(i)} ${X(0)}V${X(9)}" stroke="#2a2118" stroke-opacity=".14"/>`;
+  for (let i = 0; i <= 9; i++) s += `<path d="M${X(0)} ${X(i)}H${X(11)}" stroke="#2a2118" stroke-opacity=".14"/>`;
+  [[4, 1, 7], [5, 2, 9], [7, 1, 12], [8, 2, 14], [10, 4, 21], [4, 5, 6], [7, 4, 11], [8, 7, 13], [10, 8, 19], [4, 7, 5], [5, 4, 8], [7, 7, 9], [10, 6, 17], [5, 9, 7], [8, 9, 15]].forEach(a => { s += `<text x="${X(a[0]) + 14}" y="${X(a[1]) - 12}" class="fell" font-size="11" fill="#2a2118" fill-opacity=".55">${a[2]}</text>`; });
+  s += `<path d="M${X(6)} ${X(6)}H118" stroke="#6b5a3a" stroke-width="2" stroke-dasharray="5 4"/><text x="170" y="${X(6) - 6}" class="fell" font-size="11" font-style="italic" fill="#2a2118">causeway</text>`;
+  s += `<ellipse cx="${X(6)}" cy="${X(6)}" rx="20" ry="13" fill="#cbbb92" stroke="#6b5a3a"/>`;
+  s += pt(6, 6, 'The Light', 20, 22, `<path d="M${X(6)} ${X(6) - 9}l3 7h7l-6 4 2 7-6-4-6 4 2-7-6-4h7z" fill="#a63d2c"/>`);
+  s += pt(9, 3, 'Bell Buoy', 10, -8) + pt(3, 3, 'Gull Stack', 10, -8) + pt(3, 8, 'Chapel Rock', 10, 20) + pt(6, 8, 'Wreck Buoy', 10, 20);
+  s += pt(9, 6, 'The Teeth', 16, 22, `<path d="M${X(9) - 12} ${X(6) + 6}l6-14 6 14zM${X(9) + 2} ${X(6) + 8}l6-16 6 16zM${X(9) - 4} ${X(6) - 8}l5-12 5 12z" fill="#2a2118"/>`);
+  s += pt(1, 1, 'Port Hallow', -30, 22, `${R(X(1) - 5, X(1) - 5, 10, 10, '#2a2118')}`) + pt(1, 5, "Cray's Yard", -34, 22, `${R(X(1) - 5, X(5) - 5, 10, 10, '#2a2118')}`);
+  const cx = 500, cy = 64;
+  s += `<circle cx="${cx}" cy="${cy}" r="34" fill="none" stroke="#2a2118" stroke-width="1.5"/><path d="M${cx} ${cy - 44}l8 44-8 44-8-44z" fill="#2a2118"/><path d="M${cx - 34} ${cy}l34-6 34 6-34 6z" fill="#2a2118" fill-opacity=".45"/><text x="${cx}" y="${cy - 48}" text-anchor="middle" class="sc" font-size="16" fill="#2a2118">N</text>`;
+  s += `<text x="402" y="440" text-anchor="middle" class="sc" font-size="19" fill="#2a2118">CHART of SABLE BAY</text><text x="402" y="457" text-anchor="middle" class="fell" font-style="italic" font-size="12" fill="#2a2118">Soundings in fathoms</text></svg>`;
+  return s;
+}
+const DOCS = {
+  note: { title: "The keeper's note", html: () => `<div class="paper hand"><p>To whoever finds this. I pray it is a friend.</p><p>Men from Cray's salvage yard came at half past ten. They want Sable Point dark tonight, and the Marigold on the Teeth by midnight. They have rowed out to the rocks to wait for her.</p><p>I have locked the stair and hidden the working parts of the lamp where a wrecker would never look, but a careful friend might.</p><p>The gate opens to the hour of tonight's evening high water. Any keeper could tell you it. No wrecker would think to ask.</p><p>Tobias Wren, Keeper</p></div>` },
+  tide: { title: 'Tide table', html: () => `<div class="paper"><h3>Tide Table for Sable Bar</h3><p class="sub">October 1926. Times of high water.</p><div class="tablewrap"><table><tr><th>Day</th><th>Morning</th><th>Evening</th></tr>${[['Mon 11', '6.12', '6.38'], ['Tue 12', '7.05', '7.31'], ['Wed 13', '7.58', '8.24'], ['Thu 14', '8.51', '9.17'], ['Fri 15', '9.44', '10.09'], ['Sat 16', '10.36', '11.02'], ['Sun 17', '11.29', '11.55']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table></div><p class="sub" style="margin-top:12px">Causeway passable two hours either side of low water.</p></div>` },
+  cal: { title: 'Calendar', html: () => `<div class="calpage"><div class="m">OCTOBER 1926</div><div class="d">14</div><div class="w">THURSDAY</div></div><p class="fine">A tear-off calendar. Yesterday's page is in the stove.</p>` },
+  rules: {
+    title: 'Rules for Light-Keepers', html: () => {
+      const on = S.f.grille && S.grilleOn;
+      return `<div class="paper rules ${on ? 'grille' : ''}"><h3>Rules for Light-Keepers</h3><p class="sub">Sable Point Station. By order of the Board.</p><ol>${RULES.map(r => `<li>${r.replace(/\[(\w+)\]/, '<span class="hole">$1</span>')}</li>`).join('')}</ol></div>${S.f.grille ? `<button class="btn" id="grilleBtn">${on ? 'Lift the punched card' : 'Lay the punched card over the Rules'}</button>` : ''}`;
+    },
+    mount: () => { const b = $('#grilleBtn'); if (b) b.onclick = () => { S.grilleOn = !S.grilleOn; openDoc('rules'); }; }
+  },
+  journal: {
+    title: "The keeper's journal", html: () => `<div class="paper hand">${P(JOURNAL[S.jpage])}</div><div class="pager"><button class="btn" id="jPrev" ${S.jpage === 0 ? 'disabled' : ''}>Earlier page</button><span>Page ${S.jpage + 1} of ${JOURNAL.length}</span><button class="btn" id="jNext" ${S.jpage === JOURNAL.length - 1 ? 'disabled' : ''}>Later page</button></div>`,
+    mount: () => { $('#jPrev').onclick = () => { S.jpage--; sfx('click'); openDoc('journal'); }; $('#jNext').onclick = () => { S.jpage++; sfx('click'); openDoc('journal'); }; }
+  },
+  signals: { title: 'The Code of Signals', html: () => `<div class="paper"><h3>Signal Flags</h3><p class="sub">A plate from the International Code. The hoist is at the left.</p><div class="flaggrid">${'ADEHKLMOPSTU'.split('').map(L => `<figure><svg viewBox="0 0 96 64" role="img" aria-label="Flag ${L}">${flag(L, 2, 2, 92, 60)}</svg><figcaption>${L}</figcaption></figure>`).join('')}</div></div><div class="paper"><h3>The Morse Alphabet</h3><p class="sub">A dot is a short flash. A dash is a long one.</p><div class="morse">${Object.keys(MORSE).map(k => `<div><b>${k}</b><span>${MORSE[k].replace(/\./g, '•').replace(/-/g, '—')}</span></div>`).join('')}</div></div>` },
+  manual: { title: "The Light-Keeper's Manual", html: () => `<div class="paper"><h3>The Light-Keeper's Manual</h3><p class="sub">Sable Point Station</p><p><b>Illuminant.</b> This station burns paraffin only. Colza and whale oil will foul the burner past mending.</p><p><b>Charging.</b> Charge the reservoir with four pints exactly. Less, and the light fails before dawn. More, and the burner floods. The station measures hold three pints and five; no other measure is kept.</p><p><b>Rotation.</b> Wind the clockwork fully before lighting.</p><p><b>Order of lighting.</b> Lens complete. Reservoir charged. Clockwork wound. Shutter drum set to the station's signal. Then, and only then, a match.</p></div>` },
+  chart: { title: 'Chart of Sable Bay', html: chartSvg },
+  bunting: { title: "Ada's bunting", html: () => `<svg class="docsvg" viewBox="0 0 640 230" role="img" aria-label="Four signal flags on a string">${R(0, 0, 640, 230, '#1f2e36')}<path d="M0 40Q320 96 640 40" fill="none" stroke="#cdbb90" stroke-width="4"/>${[['H', 50, 66], ['O', 196, 80], ['M', 342, 80], ['E', 488, 66]].map(a => flag(a[0], a[1], a[2], 110, 78)).join('')}</svg><p class="fine">Four hand-sewn signal flags, faded by thirty winters. Read from the left.</p>` },
+  photo: { title: 'A photograph', html: () => `<svg class="docsvg" viewBox="0 0 520 340" role="img" aria-label="An old photograph of a couple in front of a lighthouse">${R(0, 0, 520, 340, '#d8c9a3')}${R(18, 18, 484, 304, '#8a7650')}<path d="M18 250q120-30 240-6t244-10v88H18z" fill="#5d4d32"/><path d="M340 250l18-170h44l18 170z" fill="#c9b88e"/>${R(350, 56, 60, 26, '#4a3c26')}<path d="M346 56l34-24 34 24z" fill="#4a3c26"/><circle cx="160" cy="176" r="15" fill="#c9b88e"/><path d="M136 262q0-66 24-66t24 66z" fill="#4a3c26"/><circle cx="210" cy="184" r="14" fill="#c9b88e"/><path d="M186 264q0-62 24-62t24 62z" fill="#efe6cf"/></svg><div class="paper hand"><p>On the back: Sable Point, 1896. Home.</p></div>` },
+  letter: { title: 'A letter, never sent', html: () => `<div class="paper hand"><p>Ada, my heart.</p><p>If Cray's men have their way, tonight is the first night in thirty years the light will not speak your name.</p><p>The Board believes Sable Point flashes a number out of their book. It never has. The night you first crossed the bay I re-cut the shutter drum, and every night since, every ship on this coast has steered home by three letters and never known it. A. D. A.</p><p>Whoever relights her must set the drum the same. The Marigold's captain knows our signal. Anything else he will take for a wrecker's false light, and stand off into the Teeth.</p><p>Come home safe.</p><p>T.</p></div>` },
+  logbook: { title: 'Station logbook', html: () => `<div class="paper hand"><p><span class="date">Thursday 14 October</span></p><p>16.00. Glass falling fast. Wind south-west, a gale by dark.</p><p>18.05. Lamp lit. Signal as ever.</p><p>21.40. Marigold wired from Port Hallow. Sailed on the tide. She rounds the Teeth at midnight.</p><p>22.15. Channel buoys all burning. Read their numbers through the glass, as I do each night: green, white, red, amber. The drawer keeps the same order.</p><p>22.30. A boat putting out from Cray's yard. No lights.</p></div>` }
+};
+
+/* ---------- sheets ---------- */
+let onClose = null;
+function openModal(title, html, mount, closer) {
+  $('#mTitle').textContent = title; $('#mBody').innerHTML = html; $('#modal').hidden = false; onClose = closer || null;
+  if (mount) mount($('#mBody')); $('#mClose').focus({ preventScroll: true });
+}
+function closeModal() { if ($('#modal').hidden) return; $('#modal').hidden = true; $('#mBody').innerHTML = ''; const c = onClose; onClose = null; if (c) c(); }
+function openDoc(id) {
+  const d = DOCS[id]; if (!S.notes.includes(id)) S.notes.push(id);
+  openModal(d.title, d.html(), d.mount); save();
+}
+const DIG = '0123456789', ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const LOCKS = {
+  gate: { title: 'The stair gate', blurb: 'A brass padlock with three numbered wheels holds the gate shut.', chars: DIG, answer: '917', solve() { S.f.gate = true; say('The shackle drops open and the gate swings back. The stair is clear to the keeper’s quarters.'); } },
+  chest: { title: 'The sea chest', blurb: 'A brass hasp with four lettered wheels.', chars: ABC, answer: 'HOME', solve() { S.f.chest = true; give('crank'); give('grille'); if (!S.notes.includes('photo')) S.notes.push('photo'); say('The hasp springs. Under a folded blanket: a <em>brass crank</em>, a <em>stiff card punched with little windows</em>, and a photograph, which you tuck into your notes.'); } },
+  safe: { title: 'The wall safe', blurb: 'A small safe set in the stone. Four numbered wheels. A plate above them reads KEPT BY THE RULES.', chars: DIG, answer: '2698', solve() { S.f.safe = true; give('lkey'); say('The safe opens. Inside: a heavy <em>iron key</em> tagged LANTERN, and a letter that was never sent.'); setTimeout(() => openDoc('letter'), 500); } },
+  drawer: { title: 'The desk drawer', blurb: 'Four numbered wheels, each set in a ring of coloured glass. Scratched into the brass: AS THE BUOYS ARE NUMBERED.', chars: DIG, answer: '8531', colors: ['green', 'white', 'red', 'amber'], solve() { S.f.drawer = true; give('matches'); say('The drawer slides out. A wax-sealed <em>tin of matches</em>, dry as the day it was packed.'); } }
+};
+function lockModal(id) {
+  const L = LOCKS[id], v = S.locks[id];
+  openModal(L.title, `<p class="blurb">${L.blurb}</p><div class="dials">${v.map((c, i) => `<div class="dial ${L.colors ? 'c-' + L.colors[i] : ''}"><button data-i="${i}" data-d="1" aria-label="Wheel ${i + 1} forward">&#9650;</button><div class="ring"><div class="val" id="dv${i}">${c}</div></div><button data-i="${i}" data-d="-1" aria-label="Wheel ${i + 1} back">&#9660;</button>${L.colors ? `<span class="dlabel">${L.colors[i]}</span>` : ''}</div>`).join('')}</div><p class="lockmsg" id="lockmsg"></p>`, body => {
+    body.querySelectorAll('.dial button').forEach(b => b.onclick = () => {
+      const i = +b.dataset.i, n = L.chars.length; v[i] = L.chars[(L.chars.indexOf(v[i]) + (+b.dataset.d) + n) % n];
+      $('#dv' + i).textContent = v[i]; sfx('click');
+      if (v.join('') === L.answer) { body.querySelectorAll('button').forEach(x => x.disabled = true); $('#lockmsg').textContent = 'Something gives.'; sfx('good'); setTimeout(() => { closeModal(); L.solve(); render(); save(); }, 700); }
+      else save();
+    });
+  });
+}
+const DIRS = ['NW', 'N', 'NE', 'W', '', 'E', 'SW', 'S', 'SE'], ROUNDS = 'NE,W,S,E,N';
+function compassModal() {
+  S.compass = [];
+  openModal('The ceiling hatch', `<p class="blurb">A brass compass rose is set into the hatch, with a stud at each point. Engraved round the rim: A KEEPER’S ROUNDS, FROM THE LIGHT AND HOME AGAIN.</p><div class="compass" id="cmp">${DIRS.map(d => d ? `<button data-d="${d}">${d}</button>` : '<div class="rose" aria-hidden="true">&#10022;</div>').join('')}</div><div class="pips" id="pips">${'<i></i>'.repeat(5)}</div><p class="lockmsg" id="lockmsg" style="text-align:center"></p>`, body => {
+    body.querySelectorAll('.compass button').forEach(b => b.onclick = () => {
+      S.compass.push(b.dataset.d); sfx('click');
+      body.querySelectorAll('.pips i').forEach((p, i) => p.classList.toggle('on', i < S.compass.length));
+      $('#lockmsg').textContent = '';
+      if (S.compass.length === 5) {
+        if (S.compass.join(',') === ROUNDS) { S.f.hatch = true; sfx('good'); $('#lockmsg').textContent = 'The bolts draw back.'; setTimeout(() => { closeModal(); say('The hatch drops open on its counterweight. The ladder is clear to the watch room.'); render(); save(); }, 700); }
+        else { sfx('bad'); S.compass = []; const c = $('#cmp'); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); setTimeout(() => body.querySelectorAll('.pips i').forEach(p => p.classList.remove('on')), 300); $('#lockmsg').textContent = 'The studs spring back. Not those five.'; }
+      }
+    });
+  });
+}
+function jugModal() {
+  const cap = { a: 3, b: 5, c: 8 };
+  const draw = () => {
+    const j = S.jug, amt = n => n ? n + (n === 1 ? ' pint' : ' pints') : 'empty';
+    const ves = (k, name, btns) => `<div class="vessel"><div class="vname">${name}</div><div class="vglass" style="height:${cap[k] * 22 + 6}px"><div class="vfill" style="height:${j[k] / cap[k] * 100}%"></div></div><div class="vamt">${amt(j[k])}</div><div class="vbtns">${btns.map(b => `<button class="btn" data-a="${b[0]}">${b[1]}</button>`).join('')}</div></div>`;
+    $('#jug').innerHTML = `<p class="blurb">The tap is in. Two copper measures hang by the cask, three pints and five, with no marks on either. Your can would take a gallon.</p><div class="vessels">${ves('a', 'Three-pint measure', [['fa', 'Fill from the cask'], ['ab', 'Pour into the five'], ['ac', 'Pour into the can'], ['ea', 'Tip back into the cask']])}${ves('b', 'Five-pint measure', [['fb', 'Fill from the cask'], ['ba', 'Pour into the three'], ['bc', 'Pour into the can'], ['eb', 'Tip back into the cask']])}${ves('c', 'Oil can', [['ec', 'Tip back into the cask']])}</div><p class="lockmsg" id="jugmsg"></p>`;
+    $('#jug').querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+      const a = b.dataset.a; sfx('click');
+      if (a[0] === 'f') j[a[1]] = cap[a[1]];
+      else if (a[0] === 'e') j[a[1]] = 0;
+      else { const n = Math.min(j[a[0]], cap[a[1]] - j[a[1]]); j[a[0]] -= n; j[a[1]] += n; }
+      if (j.c === 4) {
+        S.f.oil = true; drop('can'); give('canFull'); draw(); $('#jug').querySelectorAll('button').forEach(x => x.disabled = true);
+        $('#jugmsg').textContent = 'Four pints, to the drop.'; sfx('good');
+        setTimeout(() => { closeModal(); say('You cap the can: <em>four pints of paraffin</em>, exactly.'); render(); save(); }, 900);
+      } else { draw(); save(); }
+    });
+  };
+  openModal('The paraffin cask', '<div id="jug" style="display:flex;flex-direction:column;gap:14px"></div>', draw);
+}
+const MIR = [[4, 0], [6, 0], [1, 1], [2, 1], [4, 1], [2, 3], [6, 3], [1, 4], [4, 4]];
+function traceBeam() {
+  let x = -1, y = 1, dx = 1, dy = 0; const pts = [[-0.45, 1.5]];
+  for (let n = 0; n < 80; n++) {
+    x += dx; y += dy;
+    if (x < 0 || y < 0 || x > 6 || y > 4) {
+      const ok = y === -1 && x === 4;
+      pts.push(ok ? [4.5, -0.42] : [x + 0.5 - dx * 0.5, y + 0.5 - dy * 0.5]); return { pts, ok };
+    }
+    const i = MIR.findIndex(m => m[0] === x && m[1] === y);
+    if (i >= 0) { pts.push([x + 0.5, y + 0.5]); if (S.mir[i]) { const t = dx; dx = dy; dy = t; } else { const t = dx; dx = -dy; dy = -t; } }
+  }
+  return { pts, ok: false };
+}
+function mirrorModal() {
+  const C = 64, ox = 60, oy = 70, px = p => [ox + p[0] * C, oy + p[1] * C];
+  const draw = () => {
+    const b = traceBeam();
+    let s = `${R(0, 0, 568, 420, '#16222b')}${R(ox, oy, 448, 320, '#0b141a', 'stroke="#8a6a2e" stroke-width="4"')}`;
+    for (let i = 1; i < 7; i++) s += `<path d="M${ox + i * C} ${oy}V${oy + 320}" stroke="#1f3442"/>`;
+    for (let i = 1; i < 5; i++) s += `<path d="M${ox} ${oy + i * C}H${ox + 448}" stroke="#1f3442"/>`;
+    s += `${R(8, oy + 1.5 * C - 16, 30, 32, 'url(#gBrass)', 'rx="4"')}<circle cx="40" cy="${oy + 1.5 * C}" r="9" fill="#ffe2a0"/>`;
+    s += `<circle cx="${ox + 4.5 * C}" cy="38" r="17" fill="${b.ok ? '#ffe2a0' : '#0a1118'}" stroke="#d9b86a" stroke-width="4"/><circle cx="${ox + 4.5 * C}" cy="38" r="6" fill="${b.ok ? '#fff' : '#30383d'}"/>`;
+    s += `<polyline points="${b.pts.map(p => px(p).join(',')).join(' ')}" fill="none" stroke="#f4b24a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/>`;
+    MIR.forEach((m, i) => {
+      const x = ox + m[0] * C, y = oy + m[1] * C, back = S.mir[i];
+      s += `<g class="hs" data-m="${i}" tabindex="0" role="button" aria-label="Mirror ${ABC[i]}, leaning ${back ? 'left' : 'right'}">${R(x + 2, y + 2, C - 4, C - 4, '#000', 'fill-opacity="0"')}<path d="${back ? `M${x + 12} ${y + 12}L${x + 52} ${y + 52}` : `M${x + 12} ${y + 52}L${x + 52} ${y + 12}`}" stroke="#cfe9e4" stroke-width="7" stroke-linecap="round"/><text x="${x + (back ? 50 : 10)}" y="${y + 18}" text-anchor="middle" class="sc tx" font-size="13" fill="#8fa7ad">${ABC[i]}</text></g>`;
+    });
+    $('#mirSvg').innerHTML = DEFS + s;
+    if (b.ok && !S.f.bench) {
+      S.f.bench = true; sfx('good'); $('#mirmsg').textContent = 'The beam finds the glass eye. A latch clicks.';
+      setTimeout(() => { closeModal(); give('prism'); say('The case swings open. You lift out the <em>bullseye prism</em> with both hands.'); render(); save(); }, 1100);
+    }
+  };
+  openModal("The keeper's test bench", `<p class="blurb">Tobias built this to test his lenses. The pilot lamp throws a beam across a board of small mirrors, each on a pivot. The bullseye case stays latched until the beam falls on the glass eye above the board. Tap a mirror to tilt it.</p><svg id="mirSvg" class="docsvg" viewBox="0 0 568 420" style="max-width:620px;margin:0 auto"></svg><p class="lockmsg" id="mirmsg" style="text-align:center"></p>`, body => {
+    const act = e => { const g = e.target.closest('[data-m]'); if (!g || S.f.bench) return; S.mir[+g.dataset.m] ^= 1; sfx('click'); draw(); save(); const n = body.querySelector(`[data-m="${g.dataset.m}"]`); if (n && e.type === 'keydown') n.focus(); };
+    $('#mirSvg').addEventListener('click', act);
+    $('#mirSvg').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(e); } });
+    draw();
+  });
+}
+const PANO_W = 3000;
+const SIGHTS = [
+  [250, 'Port Hallow. Harbour lights, and a church with no reason to be awake.'],
+  [640, 'A channel buoy burning <b>red</b>. The number painted on it is 3.'],
+  [1000, "Cray's salvage yard. The sheds are dark. The boat is gone from the slip."],
+  [1330, 'A channel buoy burning <b>green</b>. The number painted on it is 8.'],
+  [1700, 'The Teeth. White water over black rock, and a boat with no lights lying off them. Waiting.'],
+  [2030, 'A channel buoy burning <b>white</b>. The number painted on it is 5.'],
+  [2360, 'The Marigold, hull down and coming on. She is looking for a light that is not there.'],
+  [2680, 'A channel buoy burning <b>amber</b>. The number painted on it is 1.'],
+  [2900, 'The bell buoy. A dory is tied alongside, and a man is hauling on the bell rope with both arms.']
+];
+function pano() {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let s = `${R(0, 0, PANO_W, 312, 'url(#gSky)')}${R(0, 310, PANO_W, 290, '#0c1920')}`;
+  for (let i = 0; i < 14; i++) s += `<ellipse cx="${rnd() * PANO_W}" cy="${40 + rnd() * 160}" rx="${160 + rnd() * 200}" ry="${24 + rnd() * 30}" fill="#0c151c" opacity=".7"/>`;
+  for (let i = 0; i < 150; i++) { const x = rnd() * PANO_W, y = 330 + rnd() * 250, w = 20 + rnd() * 50; s += `<path d="M${x} ${y}q${w / 2}-6 ${w} 0" fill="none" stroke="#2d4a58" stroke-width="2" opacity="${0.3 + rnd() * 0.5}"/>`; }
+  // Port Hallow
+  s += `<path d="M40 312q100-34 210-26t230 26z" fill="#070c11"/>${R(300, 262, 10, 26, '#070c11')}<path d="M296 262l9-22 9 22z" fill="#070c11"/>`;
+  for (let i = 0; i < 14; i++) s += `<circle cx="${110 + i * 24 + rnd() * 10}" cy="${294 + rnd() * 10}" r="2.5" fill="#f0d9a0"/>`;
+  // Cray's yard
+  s += `<path d="M840 312q80-22 170-18t150 18z" fill="#070c11"/>${R(930, 270, 80, 28, '#070c11')}<path d="M926 270l44-18 44 18z" fill="#070c11"/><path d="M1050 296V246l40 14" fill="none" stroke="#070c11" stroke-width="5"/><path d="M1010 300l70 30" stroke="#070c11" stroke-width="6"/>`;
+  // The Teeth and the waiting boat
+  s += `<path d="M1600 420l36-90 30 60 26-104 34 96 30-48 34 86z" fill="#05090d"/><path d="M1590 424q40-16 70 0t70 0t80 0" fill="none" stroke="#cfe0e4" stroke-width="4" opacity=".7"/><path d="M1630 404q20-10 36 0M1716 398q22-12 40 0" fill="none" stroke="#cfe0e4" stroke-width="3" opacity=".6"/>`;
+  s += `<path d="M1850 452h84l-12 16h-60z" fill="#05090d"/><path d="M1880 452v-18M1900 452v-14" stroke="#05090d" stroke-width="7"/>`;
+  // Marigold
+  s += `<path d="M2300 318h126l-14 20h-98z" fill="#070c11"/>${R(2340, 296, 46, 22, '#070c11')}${R(2356, 270, 12, 28, '#070c11')}<path d="M2318 318v-42M2408 318v-36" stroke="#070c11" stroke-width="3"/><path d="M2362 268q-20-14-50-10" fill="none" stroke="#1c2a33" stroke-width="8" opacity=".8"/>`;
+  [2318, 2408].forEach(x => { s += `<circle cx="${x}" cy="274" r="3.5" fill="#fff6dc"/>`; });
+  for (let i = 0; i < 6; i++) s += `<circle cx="${2326 + i * 15}" cy="326" r="2.2" fill="#f0d9a0"/>`;
+  // buoys
+  const buoy = (x, col, n) => `<path d="M${x - 36} 452h72l-14-76h-44z" fill="#22303a" stroke="#0a1116" stroke-width="3"/><text x="${x}" y="438" text-anchor="middle" class="sc tx" font-size="50" fill="#e9dfc6">${n}</text><path d="M${x - 20} 376l14-58M${x + 20} 376l-14-58M${x - 12} 346h24" stroke="#30404a" stroke-width="5" fill="none"/><g class="blink"><circle cx="${x}" cy="308" r="46" fill="${col}" opacity=".22"/><circle cx="${x}" cy="308" r="12" fill="${col}"/><path d="M${x - 16} 470q16-8 32 0M${x - 10} 488q10-6 20 0" stroke="${col}" stroke-width="4" fill="none" opacity=".6"/></g><path d="M${x - 56} 456q28-12 56 0t56 0" fill="none" stroke="#2d4a58" stroke-width="4"/>`;
+  s += buoy(640, '#e0442e', 3) + buoy(1330, '#2fce78', 8) + buoy(2030, '#f4f4ec', 5) + buoy(2680, '#f6a623', 1);
+  // bell buoy and dory
+  s += `<path d="M2866 452h68l-12-60h-44z" fill="#22303a" stroke="#0a1116" stroke-width="3"/><path d="M2880 392l8-56h24l8 56" fill="none" stroke="#30404a" stroke-width="5"/><path d="M2888 366q12-22 24 0z" fill="#8a6a2e"/><path d="M2940 462h92l-14 18h-66z" fill="#070c11"/><circle cx="2972" cy="424" r="9" fill="#070c11"/><path d="M2972 432v30M2972 440l-34-34" stroke="#070c11" stroke-width="8" stroke-linecap="round"/>`;
+  s += R(0, -120, PANO_W, 720, 'url(#pRain)', 'class="rain"');
+  return s;
+}
+let panX = 0;
+function scopeModal() {
+  openModal('The telescope', `<p class="blurb">The brass is cold enough to burn. Drag across the glass to sweep the bay.</p><div class="scope" id="scopeBox"><svg class="docsvg" viewBox="0 0 600 600" role="img" aria-label="View through the telescope">${DEFS}<clipPath id="cScope"><circle cx="300" cy="300" r="286"/></clipPath><g clip-path="url(#cScope)"><g id="pano">${pano()}</g>${R(0, 0, 600, 600, '#dcecff', 'class="flashwin"')}</g><circle cx="300" cy="300" r="286" fill="none" stroke="#05090d" stroke-width="22"/><circle cx="300" cy="300" r="296" fill="none" stroke="url(#gBrass)" stroke-width="6"/></svg></div><div class="scopectl"><button class="btn" id="panL" aria-label="Sweep left">&#9664; West</button><p id="scopeCap" aria-live="polite"></p><button class="btn" id="panR" aria-label="Sweep right">East &#9654;</button></div>`, body => {
+    const set = x => {
+      panX = Math.max(0, Math.min(PANO_W - 600, x)); $('#pano').setAttribute('transform', `translate(${-panX} 0)`);
+      const c = panX + 300; let best = null; SIGHTS.forEach(t => { if (Math.abs(t[0] - c) < 150 && (!best || Math.abs(t[0] - c) < Math.abs(best[0] - c))) best = t; });
+      $('#scopeCap').innerHTML = best ? best[1] : 'Black water and rain.';
+    };
+    const box = $('#scopeBox'); let last = null;
+    box.addEventListener('pointerdown', e => { last = e.clientX; box.setPointerCapture(e.pointerId); });
+    box.addEventListener('pointermove', e => { if (last === null) return; const k = 600 / box.getBoundingClientRect().width; set(panX - (e.clientX - last) * k); last = e.clientX; });
+    const end = () => { last = null; }; box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+    $('#panL').onclick = () => set(panX - 170); $('#panR').onclick = () => set(panX + 170);
+    set(panX);
+  });
+}
+const ADA = '0110001', GROUPS = [[0, 1], [2, 3, 4], [5, 6]];
+function drumModal() {
+  const draw = () => {
+    $('#drumPegs').innerHTML = GROUPS.map((g, gi) => `<div class="grp" role="group" aria-label="Group ${gi + 1}">${g.map(i => `<button class="peg ${S.drum[i] ? 'long' : ''}" data-i="${i}" aria-label="Peg ${i + 1}: ${S.drum[i] ? 'long' : 'short'} flash"><i></i>${S.drum[i] ? 'long' : 'short'}</button>`).join('')}</div>`).join('');
+    $('#drumRead').textContent = GROUPS.map(g => g.map(i => S.drum[i] ? 'long' : 'short').join(' · ')).join('     ');
+    $('#drumPegs').querySelectorAll('.peg').forEach(b => b.onclick = () => { S.drum[+b.dataset.i] ^= 1; sfx('click'); draw(); save(); const n = $(`#drumPegs [data-i="${b.dataset.i}"]`); if (n) n.focus(); });
+  };
+  openModal('The shutter drum', `<p class="blurb">A brass drum turns with the lens and works the shutter. Seven pegs ride on it in three groups, with a pause between groups. Each peg slides between a short flash and a long one.</p><div class="drum" id="drumPegs"></div><p class="reading" id="drumRead"></p><p class="fine">The drum does nothing until the lamp is lit. Whatever it is set to then is what the Marigold will see.</p>`, draw);
+}
+
+/* ---------- hints ---------- */
+const PUZ = [
+  { id: 'gate', name: 'The stair gate', avail: () => true, done: () => S.f.gate, tiers: ["The keeper's note says the gate opens to tonight's evening high water. Two papers on the notice board tell you what tonight is, and when the tide turns.", 'The calendar reads Thursday 14 October. Find that row in the tide table and read the evening column.', 'Evening high water on the 14th is 9.17. Set the padlock to 9, 1, 7.'] },
+  { id: 'cabinet', name: 'The tool cabinet', avail: () => true, done: () => S.f.cabinet, tiers: ['The cabinet wants a small key. Keepers keep things in their pockets.', 'Search the oilskins on the hooks.', 'The brass key is in the middle coat. Tap the key in your satchel to hold it, then tap the cabinet.'] },
+  { id: 'chest', name: 'The sea chest', avail: () => S.f.gate, done: () => S.f.chest, tiers: ["The chest wants a four-letter word. The journal says Ada's bunting spells one.", 'Each flag over the bed stands for a letter. The blue book on the shelf has the code.', 'The flags read H, O, M, E.'] },
+  { id: 'hatch', name: 'The ceiling hatch', avail: () => S.f.gate, done: () => S.f.hatch, tiers: ["The compass lock wants the keeper's Sunday rounds. His journal lists the stops. The framed chart shows where they are.", 'For each leg, find both places on the chart and ask which way you would row. North is up.', 'North-east, west, south, east, north.'] },
+  { id: 'safe', name: 'The wall safe', avail: () => S.f.portrait, done: () => S.f.safe, tiers: ['The plate says KEPT BY THE RULES. Something in the sea chest was made to lie over the Rules.', 'Take the punched card down to the storeroom. Hold it, then tap the Rules notice. Read the words in the windows from top to bottom.', 'Two, six, nine, eight. The safe opens to 2698.'] },
+  { id: 'oil', name: 'Oil for the lamp', avail: () => S.f.gate, done: () => S.f.oil, tiers: ['The red manual on the bookshelf says which oil this lamp burns and how much. You will need the tap and the can from the tool cabinet.', 'Fit the tap to the paraffin cask, then tap the cask again. You need exactly four pints, and the only measures are three and five. Pouring one measure into the other leaves a useful amount behind.', 'Fill the five. Pour it into the three, which leaves two in the five. Pour those two into the can. Tip the three back. Do all of that once more and the can holds four.'] },
+  { id: 'bench', name: 'The test bench', avail: () => S.f.hatch, done: () => S.f.bench, tiers: ['Each mirror tilts one of two ways. Follow the beam from the lamp one bounce at a time.', 'Work backwards from the glass eye. Only mirror A sits under it, so the beam has to reach A travelling west along the top row, which means it comes off mirror B.', 'Lean these to the right, like a forward slash: D, G and I. Lean all the others to the left, like a backslash: A, B, C, E, F and H.'] },
+  { id: 'drawer', name: 'The desk drawer', avail: () => S.f.hatch, done: () => S.f.drawer, tiers: ['The wheels are ringed in coloured glass. The logbook says the keeper reads the channel buoys through the glass every night.', 'Look through the telescope and sweep the whole bay. Each buoy burns one colour and carries one painted number.', 'Green 8, white 5, red 3, amber 1. The drawer opens to 8531.'] },
+  { id: 'ldoor', name: 'The lantern room door', avail: () => S.f.hatch, done: () => S.f.ldoor, tiers: ['The journal says the lantern key is where Ada keeps watch.', "Look behind Ada's portrait in the keeper's quarters. The safe there holds the key.", 'Once the wall safe is open, hold the iron key and tap the iron door. The wall safe has its own hints.'] },
+  { id: 'lamp', name: 'Lighting the lamp', avail: () => S.f.ldoor, done: () => S.won, tiers: ['The manual gives the order: lens complete, reservoir charged, clockwork wound, drum set, then a match. Each step needs something you have found below. Hold it, then tap where it goes.', "The drum must flash the station's signal. The letter from the safe says what the light has really been saying all these years, and the blue book has the Morse alphabet.", 'A, D, A in Morse. Set the pegs: short, long. Then long, short, short. Then short, long.'] }
+];
+function hintModal(sel) {
+  const avail = PUZ.filter(p => p.avail() && !p.done());
+  let h = '<div class="wire"><p class="wirehead">PORT HALLOW HARBOUR OFFICE. BY WIRE.</p>';
+  if (!sel) {
+    h += `<p>LIFEBOAT CANNOT LAUNCH IN THIS SEA. WE CAN ADVISE BY WIRE. WHAT IS HOLDING YOU UP?</p><div class="hintlist">${avail.map(p => `<button class="btn" data-p="${p.id}">${p.name}${S.hints[p.id] ? ` (${S.hints[p.id]} of 3 read)` : ''}</button>`).join('')}</div><p class="fine">Hints are free. Each one you read is counted in your final report. The third hint for anything is the answer.</p>`;
+  } else {
+    const p = PUZ.find(x => x.id === sel), n = S.hints[sel] || 0;
+    h += `<h3>${p.name}</h3>${p.tiers.slice(0, n).map(t => `<p class="tier">${t}</p>`).join('')}${n < 3 ? `<button class="btn primary" id="more">${n === 2 ? 'Wire for the answer' : n ? 'Wire for a stronger hint' : 'Wire for a hint'} (${n + 1} of 3)</button>` : '<p class="fine">That is everything the harbour office knows.</p>'}<button class="btn" id="back">Something else</button>`;
+  }
+  openModal('Telegraph for help', h + '</div>', body => {
+    body.querySelectorAll('[data-p]').forEach(b => b.onclick = () => hintModal(b.dataset.p));
+    const m = $('#more'); if (m) m.onclick = () => { S.hints[sel] = (S.hints[sel] || 0) + 1; S.hintCount++; sfx('bell'); save(); hintModal(sel); };
+    const bk = $('#back'); if (bk) bk.onclick = () => hintModal();
+  });
+}
+function notesModal() {
+  openModal('Notes', `<h3 class="lbl">Papers you have read</h3>${S.notes.length ? `<div class="notelist">${S.notes.map(id => `<button class="btn" data-n="${id}">${DOCS[id].title}</button>`).join('')}</div>` : '<p class="fine">Nothing yet. Anything you read in the lighthouse is kept here so you can look at it again from any floor.</p>'}<h3 class="lbl"><label for="scratch">Scratch paper</label></h3><textarea id="scratch" spellcheck="false" placeholder="Codes, guesses, things to try...">${S.scratch.replace(/</g, '&lt;')}</textarea>`, body => {
+    body.querySelectorAll('[data-n]').forEach(b => b.onclick = () => openDoc(b.dataset.n));
+    $('#scratch').oninput = e => { S.scratch = e.target.value; save(); };
+  });
+}
+
+/* ---------- hotspots ---------- */
+const go = n => { if (n === S.floor) return; S.floor = n; sfx('click'); if (!S.seen.includes(n)) { S.seen.push(n); say(FLOORS[n].intro); } else say(FLOORS[n].name + '.'); render(); save(); };
+const HS = {
+  door: { click: () => say('The causeway is under four feet of sea. Nobody leaves until the tide drops, and the Marigold is due at midnight.') },
+  coat1: { click: () => say('Empty pockets, and a length of tarred twine.') },
+  coat2: { click: () => { if (!S.f.key) { S.f.key = true; give('key'); say('In the pocket of the middle oilskin: a <em>small brass key</em>.'); } else say('Nothing else in the pockets.'); } },
+  coat3: { click: () => say('A boiled sweet, welded to the lining. You leave it where it is.') },
+  tide: { click: () => openDoc('tide') },
+  cal: { click: () => openDoc('cal') },
+  rules: { click: () => openDoc('rules'), use: { grille: () => { S.f.grille = true; S.grilleOn = true; sfx('good'); say('The card fits the notice edge to edge. Most of the Rules disappear. A few words do not.'); openDoc('rules'); } } },
+  cabinet: { click: () => say(S.f.cabinet ? 'The cabinet is empty now.' : 'A tool cabinet, locked. The keyhole is small and brass.'), use: { key: () => { S.f.cabinet = true; drop('key'); give('can'); give('tap'); say('The key turns. Inside: an <em>oil can</em> and a brass <em>cask tap</em>.'); } } },
+  cask1: { click: () => say('A cask stencilled COLZA, sealed with a wooden bung.'), use: { tap: () => say('You set the tap against the COLZA cask, then stop. A fouled burner will not light at all. Better to be sure which oil this lamp burns.') } },
+  cask2: { click: () => say('A cask stencilled WHALE, sealed with a wooden bung. It smells of the quay.'), use: { tap: () => say('You set the tap against the WHALE cask, then stop. A fouled burner will not light at all. Better to be sure which oil this lamp burns.') } },
+  cask3: {
+    click: () => { if (!S.f.tap) say('A cask stencilled PARAFFIN, sealed with a wooden bung. Two copper measures sit on top.'); else if (S.f.oil) say('You have what you need from here: four pints, exactly.'); else if (!has('can')) say('The tap is in, but you have nothing to carry oil in.'); else jugModal(); },
+    use: { tap: () => { S.f.tap = true; drop('tap'); sfx('good'); say('You drive the tap into the PARAFFIN cask with the heel of your hand. It holds.'); }, can: () => { if (S.f.tap) jugModal(); else say('The cask is sealed with a bung. You need a tap.'); } }
+  },
+  note: { click: () => openDoc('note') },
+  gate: { click: () => { if (S.f.gate) go(1); else lockModal('gate'); } },
+  qwindow: { click: () => say('Rain like thrown gravel. Somewhere out there the Marigold is making for the point.') },
+  bunting: { click: () => openDoc('bunting') },
+  bed: { click: () => say('The bed is made, tight as a sail. Nobody has slept in it tonight.') },
+  stove: { click: () => say('Still warm. The kettle has boiled dry. In the ashes, the corner of a calendar page: the 13th.') },
+  chest: { click: () => { if (S.f.chest) say('A folded blanket, and the smell of camphor.'); else lockModal('chest'); } },
+  portrait: { click: () => { if (!S.f.portrait) { S.f.portrait = true; sfx('click'); say('Ada Wren, in oils, watching the stair. The frame swings out on a hinge. There is a safe in the wall behind her.'); } else if (S.f.safe) openDoc('letter'); else lockModal('safe'); } },
+  chart: { click: () => openDoc('chart') },
+  journal: { click: () => openDoc('journal') },
+  books: { click: () => say('Tide almanacs, a Bible, and three years of The Strand. Nothing loose between the pages. Two spines stand out: one blue, one red.') },
+  signals: { click: () => openDoc('signals') },
+  manual: { click: () => openDoc('manual') },
+  hatch: { click: () => { if (S.f.hatch) go(2); else compassModal(); } },
+  scope: { click: () => scopeModal() },
+  wwindow: { click: () => say('The gallery glass is running with rain. Below, the sea is taking the rocks apart one wave at a time.') },
+  baro: { click: () => say('The needle is as far left as it goes. STORMY, it says, as if you had asked.') },
+  drawer: { click: () => { if (S.f.drawer) say('The drawer is empty now.'); else lockModal('drawer'); } },
+  logbook: { click: () => openDoc('logbook') },
+  telegraph: { click: () => hintModal() },
+  bench: { click: () => { if (S.f.bench) say('The case stands open. The mirrors still hold the beam.'); else mirrorModal(); } },
+  ldoor: { click: () => { if (S.f.ldoor) go(3); else say('An iron door at the head of the stair, locked. The keyhole is big enough to post a letter through.'); }, use: { lkey: () => { S.f.ldoor = true; drop('lkey'); sfx('good'); say('The iron key turns with a sound like a dropped anchor. The lantern room is open.'); } } },
+  ship: { click: () => say(S.won ? 'The Marigold, safe in the channel, her whistle still sounding.' : 'A row of lit portholes out past the Teeth. Closer than they were.') },
+  lens: { click: () => say(S.f.prismIn ? 'The great lens, whole again. Nine panels and the bullseye.' : 'The great lens: nine panels of cut glass, and a round hole where the bullseye should be.'), use: { prism: () => { S.f.prismIn = true; drop('prism'); sfx('good'); say('The bullseye seats in its ring with a soft, exact click. The lens is whole.'); } } },
+  reservoir: { click: () => say(S.f.oilIn ? 'The sight glass shows amber to the mark.' : 'The burner reservoir. The sight glass is dry.'), use: { canFull: () => { S.f.oilIn = true; drop('canFull'); sfx('good'); say('Four pints, to the mark. The sight glass fills amber.'); }, can: () => say('The can is empty.') } },
+  clock: { click: () => say(S.f.wound ? 'The clockwork ticks like a patient heart. The lens is turning.' : 'A square winding shaft. Whatever turned it has been taken away.'), use: { crank: () => { S.f.wound = true; drop('crank'); sfx('good'); say('You wind until the weight is at the top of its chain. The lens begins to turn, slow as a tide.'); } } },
+  drum: { click: () => drumModal() },
+  burner: { click: () => say(S.won ? 'Burning clean and steady.' : 'The burner. Cold.'), use: { matches: () => light() } }
+};
+function light() {
+  if (S.won) return;
+  if (!S.f.prismIn) return say('No use lighting her yet. The lens has a hole in it, and the beam would spill everywhere but out to sea.');
+  if (!S.f.oilIn) return say('The match flares and dies over a dry wick. The reservoir is empty.');
+  if (!S.f.wound) return say('She would burn, but she would not turn. The clockwork has not been wound.');
+  if (S.drum.join('') !== ADA) { sfx('bad'); return say('The flame catches and the shutter chatters out its pattern. Out past the Teeth, the Marigold’s lights do not turn. That is not the signal she is looking for. You snuff the burner. <em>The drum is set wrong.</em>'); }
+  win();
+}
+function win() {
+  S.won = true; S.endTime = elapsed(); S.elapsed = S.endTime; S.since = null; S.held = null;
+  say('The flame catches. The great lens turns, and the beam goes out over the water.');
+  sfx('good'); setTimeout(() => sfx('horn'), 1400); render(); save();
+  setTimeout(showEnd, 4200);
+}
+function act(id) {
+  const h = HS[id]; if (!h || !S.started || S.paused) return;
+  const held = S.held;
+  if (held) {
+    S.held = null;
+    if (h.use && h.use[held]) h.use[held]();
+    else { sfx('bad'); say(`The ${ITEMS[held].name.toLowerCase()} is no use there.`); }
+  } else { sfx('click'); h.click(); }
+  render(); save();
+}
+
+/* ---------- render ---------- */
+const unlocked = n => n === 0 || (n === 1 && S.f.gate) || (n === 2 && S.f.hatch) || (n === 3 && S.f.ldoor);
+function renderInv() {
+  $('#inv').innerHTML = '<span class="inv-label">Satchel</span>' + (S.inv.length
+    ? S.inv.map(id => `<button class="slot ${S.held === id ? 'held' : ''}" data-item="${id}" aria-pressed="${S.held === id}">${ITEMS[id].icon}<span>${ITEMS[id].name}</span></button>`).join('')
+    : '<span class="inv-empty">Empty. Things you pick up are kept here.</span>');
+}
+function render() {
+  winN = 0;
+  $('#scene').innerHTML = DEFS + SCENES[S.floor]();
+  $('#floorName').textContent = FLOORS[S.floor].name;
+  $('#tower').innerHTML = [3, 2, 1, 0].map(n => `<button data-floor="${n}" ${unlocked(n) ? '' : 'disabled'} aria-current="${n === S.floor}" aria-label="${FLOORS[n].name}${unlocked(n) ? '' : ', locked'}">${FLOORS[n].short}</button>`).join('');
+  renderInv();
+}
+const fmt = ms => { const s = Math.floor(Math.abs(ms) / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+function tick() {
+  if (!S.started) return;
+  const rem = DURATION - (S.won ? S.endTime : elapsed());
+  $('#time').textContent = (rem < 0 ? '+' : '') + fmt(rem);
+  $('#clock').classList.toggle('warn', rem < 10 * 60000 && rem >= 0);
+  $('#clock').classList.toggle('over', rem < 0);
+  document.querySelector('.clock-label').textContent = rem < 0 ? 'past midnight' : 'to midnight';
+  if (rem <= 0 && !S.lost && !S.won) { S.lost = true; save(); showMidnight(); }
+}
+
+/* ---------- covers: intro, pause, endings ---------- */
+const BANNER = `<svg class="banner" viewBox="0 8 760 215" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A dark lighthouse on a rock in a storm">${DEFS}${R(0, 0, 760, 250, 'url(#gSky)')}<ellipse cx="180" cy="50" rx="220" ry="34" fill="#0c151c" opacity=".8"/><ellipse cx="600" cy="80" rx="240" ry="30" fill="#0c151c" opacity=".7"/>${R(0, 196, 760, 54, '#0c1920')}<path d="M0 204q40-10 80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0" fill="none" stroke="#2d4a58" stroke-width="3"/><path d="M430 214q40-50 96-56t124 56z" fill="#05090d"/><path d="M520 164l12-104h36l12 104z" fill="#0a1218"/>${R(528, 40, 44, 22, '#05090d')}<path d="M524 40l26-20 26 20z" fill="#05090d"/>${R(538, 44, 24, 14, '#16242f')}<path d="M534 96h32M531 130h38" stroke="#1f3442" stroke-width="4"/><circle cx="96" cy="190" r="2.5" fill="#f0d9a0"/><circle cx="108" cy="190" r="2.5" fill="#f0d9a0"/><circle cx="120" cy="190" r="2.5" fill="#f0d9a0"/><path d="M84 194h48l-6 8h-36z" fill="#05090d"/>${R(0, -120, 760, 370, 'url(#pRain)', 'class="rain"')}${R(0, 0, 760, 250, '#dcecff', 'class="flashwin"')}</svg>`;
+function cover(html, mount) { const c = $('#cover'); c.innerHTML = `<div class="cover" role="dialog" aria-modal="true">${html}</div>`; c.hidden = false; if (mount) mount(c); const b = c.querySelector('.btn.primary'); if (b) b.focus({ preventScroll: true }); }
+function hideCover() { $('#cover').hidden = true; $('#cover').innerHTML = ''; }
+function begin() { audioInit(); if (A.ctx && A.ctx.state === 'suspended') A.ctx.resume(); S.started = true; S.paused = false; if (!S.won) S.since = Date.now(); hideCover(); storm(); tick(); save(); }
+function showIntro(resume) {
+  cover(`${BANNER}<div class="cover-body"><h1>The Lighthouse Keeper's Secret</h1><p class="dateline">Sable Point, Thursday 14 October 1926. Eleven o'clock at night.</p>
+  <p>For thirty years the light on Sable Point has never missed a night. Tonight, from your kitchen window on the mainland, you watched it go dark.</p>
+  <p>The two of you crossed the causeway with a lantern to find out why. The door was open. The keeper is gone. And the sea has just closed the causeway behind you.</p>
+  <p>The mail steamer <i>Marigold</i> rounds the rocks at midnight, steering for a light that is not there. You have one hour to relight it.</p>
+  <ul><li>Tap anything in a room to examine it.</li><li>Things you pick up go in your satchel. Tap one to hold it, then tap where you want to use it.</li><li>The tower on the left moves you between floors as you open them.</li><li>Notes keeps every paper you have read, with scratch paper underneath.</li><li>Stuck? Hint wires the harbour office. Hints are free, but they are counted.</li></ul>
+  <p class="fine">Best on a laptop or tablet with the sound on. A pencil and paper will help.</p>
+  <div class="row">${resume ? '<button class="btn primary" id="go">Carry on where you left off</button><button class="btn" id="restart">Start again from eleven o’clock</button>' : '<button class="btn primary" id="go">Step inside</button>'}</div></div>`, c => {
+    $('#go').onclick = () => { begin(); if (!resume) say(FLOORS[0].intro + ' There is a note pinned by the gate.'); };
+    const r = $('#restart'); if (r) r.onclick = () => { wipe(); S = fresh(); render(); say(''); tick0(); showIntro(false); };
+  });
+}
+function pause() {
+  if (!S.started || S.won) return; S.elapsed = elapsed(); S.since = null; S.paused = true; save();
+  if (A.ctx) A.master.gain.value = 0;
+  cover(`<div class="cover-body"><h1>The clock is stopped</h1><p>The storm will wait. No peeking at the rooms while it does.</p><div class="row"><button class="btn primary" id="go">Back to the lighthouse</button></div></div>`, () => { $('#go').onclick = () => { if (A.ctx) A.master.gain.value = S.sound ? 0.6 : 0; begin(); }; });
+}
+function showMidnight() {
+  closeModal(); sfx('horn');
+  cover(`<div class="cover-body"><h1>Midnight</h1><p class="story">Out on the Teeth, a distress rocket climbs into the rain and bursts red.</p><p class="story">The Marigold has touched. She is not lost yet: her whistle is still sounding, and a light could still bring her off the rocks and into the channel.</p><p>The hour is gone, but the lamp still needs lighting. The clock will count how far past midnight you finish.</p><div class="row"><button class="btn primary" id="go">Keep going</button></div></div>`, () => { $('#go').onclick = hideCover; });
+}
+function showEnd() {
+  closeModal();
+  const t = S.endTime, late = t > DURATION, spare = DURATION - t;
+  const rank = late ? 'Supernumerary' : (spare > 15 * 60000 && S.hintCount <= 2) ? 'Principal Keeper' : spare > 5 * 60000 && S.hintCount <= 6 ? 'Assistant Keeper' : 'Relief Keeper';
+  cover(`${BANNER.replace('fill="#16242f"/>', 'fill="#ffe2a0"/><polygon points="550,51 -40,10 -40,110" fill="#ffe7a8" opacity=".3"/>')}<div class="cover-body"><h1>The light is burning</h1>
+  <p class="story">Short, long. Long, short, short. Short, long. Out past the Teeth, the Marigold answers with her whistle and swings hard into the channel.</p>
+  <p class="story">A while later a dory bumps against the landing. An old man climbs the stair, soaked through, and stands a long moment looking up at the lamp.</p>
+  <p class="story">“She's saying it right,” he says. “Thank you.”</p>
+  <p class="story">${late ? 'Ada Wren came ashore in the lifeboat a little before one, wrapped in a blanket and asking after the light.' : 'Ada Wren stepped ashore at ten past midnight.'}</p>
+  <div class="stats"><div><b>${fmt(t)}</b><span>time taken</span></div><div><b>${late ? '+' + fmt(spare) : fmt(spare)}</b><span>${late ? 'past midnight' : 'to spare'}</span></div><div><b>${S.hintCount}</b><span>hints read</span></div><div><b>${rank}</b><span>your rank</span></div></div>
+  <p class="fine">Send the link to someone else and compare times. Keep the codes to yourselves.</p>
+  <div class="row"><button class="btn primary" id="look">Look at the lantern room</button><button class="btn" id="again">Play again from the start</button></div></div>`, () => {
+    $('#look').onclick = hideCover;
+    $('#again').onclick = () => { wipe(); S = fresh(); render(); say(''); tick0(); showIntro(false); };
+  });
+}
+function tick0() { $('#time').textContent = '60:00'; $('#clock').classList.remove('warn', 'over'); }
+
+/* ---------- wiring ---------- */
+$('#scene').addEventListener('click', e => { const g = e.target.closest('[data-hs]'); if (g) act(g.dataset.hs); });
+$('#scene').addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const g = e.target.closest('[data-hs]'); if (g) { e.preventDefault(); const id = g.dataset.hs; act(id); const n = document.querySelector(`#scene [data-hs="${id}"]`); if (n && $('#modal').hidden) n.focus(); } });
+$('#tower').addEventListener('click', e => { const b = e.target.closest('[data-floor]'); if (b && !b.disabled) go(+b.dataset.floor); });
+$('#inv').addEventListener('click', e => {
+  const b = e.target.closest('[data-item]'); if (!b) return; const id = b.dataset.item; sfx('click');
+  S.held = S.held === id ? null : id;
+  say(S.held ? `${ITEMS[id].desc} <em>You are holding it. Tap something in the room to use it there.</em>` : 'You put it back in the satchel.');
+  renderInv();
+});
+$('#mClose').onclick = closeModal;
+$('#modal').addEventListener('click', e => { if (e.target === $('#modal')) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+$('#btnHint').onclick = () => { if (S.started && !S.won) hintModal(); };
+$('#btnNotes').onclick = () => { if (S.started) notesModal(); };
+$('#btnPause').onclick = pause;
+$('#btnSound').onclick = () => { S.sound = !S.sound; if (A.ctx) A.master.gain.value = S.sound ? 0.6 : 0; $('#btnSound').textContent = 'Sound: ' + (S.sound ? 'on' : 'off'); save(); };
+setInterval(tick, 250);
+setInterval(() => { if (S.started && !S.paused) save(); }, 5000);
+window.addEventListener('pagehide', save);
+
+function boot(d) {
+  const hot = d && d.S;
+  const saved = hot || load();
+  if (saved) S = Object.assign(fresh(), saved, { since: null, held: null });
+  $('#btnSound').textContent = 'Sound: ' + (S.sound ? 'on' : 'off');
+  render();
+  if (hot && S.started && !S.paused) { if (!S.won) S.since = Date.now(); storm(); tick(); return; }
+  if (S.won) { S.started = true; tick(); showEnd(); }
+  else if (saved && S.started) { tick(); showIntro(true); }
+  else { tick0(); showIntro(false); }
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ S: snapshot() }));
+if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
+})();
+</script>
