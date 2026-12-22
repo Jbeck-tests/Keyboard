@@ -81,7 +81,7 @@ export class Space extends Mission {
     yield () => !this.objs.some(o => o.kind === 'gate'); this.mode = 'idle';
 
     hud.callout('ALIENS!', 'The Grumblebots are attacking!'); say('Uh oh! Grumblebots! Blast those silly saucers!'); sfx('grumble');
-    this.kills = 0; const need = 8 + 3 * Math.max(1, this.players.length); this.mode = 'drones'; const t0 = this.t; this.want = 40;
+    this.kills = 0; const need = this.ctx.gentle ? 8 : 8 + 3 * Math.max(1, this.players.length); this.mode = 'drones'; const t0 = this.t; this.want = 40;
     yield () => { hud.goal('🛸', 'Blast the Grumblebots!', this.kills / need); return this.kills >= need || this.t - t0 > 75; };
     this.mode = 'idle'; for (const o of this.objs) if (o.kind === 'drone' && !o.dead) this.kill(o); yield 2;
 
@@ -111,7 +111,7 @@ export class Space extends Mission {
     const b = this.boss = new THREE.Group(), g = build([part(geo.sphere(12, 28, 12), '#5a5f86', [0, 0, 0], [0, 0, 0], [1, .35, .7], true), part(geo.torus(11.4, 1, 6, 30), '#ff5a4f', [0, 0, 0], [Math.PI / 2, 0, 0], [1, .7, 1]), part(geo.sphere(5, 20, 12), '#8dffb0', [0, 3, 0], [0, 0, 0], [1, .9, 1], true),
       ...[-1, 1].flatMap(s => [part(geo.sphere(1.25), '#fff', [s * 1.8, 5, 3.6], [0, 0, 0], 1, true), part(geo.sphere(.6), '#111', [s * 1.6, 4.8, 4.75], [0, 0, 0], 1, true), part(geo.box(3, .6, .7), '#2d5b3b', [s * 1.9, 6.5, 3.9], [0, 0, s * .45]), part(geo.cone(1.1, 5, 5), '#ff5a4f', [s * 9, 4, 0], [0, 0, s * -.5])]), part(geo.box(3, .5, .4), '#2d5b3b', [0, 2.9, 5]), part(geo.cone(2, 3, 5), '#ffd84d', [0, 8.5, 0])], { shadow: false });
     b.add(g); b.position.set(0, 60, -120); this.scene.add(b);
-    const hp = 7 + 5 * Math.max(1, this.players.length);
+    const hp = this.ctx.gentle ? 5 + 2 * Math.max(1, this.players.length) : 7 + 5 * Math.max(1, this.players.length);
     for (const x of [-9, -4, 4, 9]) { const c = new THREE.Mesh(geo.sphere(1.5), new THREE.MeshBasicMaterial({ color: '#ff3d3d', fog: false })); c.add(glow('#ff3d3d', 7)); c.position.set(x, -2.2, Math.sqrt(1 - (x / 13) ** 2) * 7.6); b.add(c); this.objs.push({ kind: 'cannon', obj: c, r: 1.5, hp, v: V(), spin: V(), fixed: true, next: rand(2, 6) }); }
   }
   kill(o, p) {
@@ -138,8 +138,8 @@ export class Space extends Mission {
     let sx = 0, sy = 0;
     if (pilots.length) { for (const p of pilots) { sx += p.steer; sy += p.climb; } sx /= pilots.length; sy /= pilots.length; }
     else { const g = gates[0]; const tx = g ? g.at.x : Math.sin(this.t * .6) * 8, ty = g ? g.at.y : Math.cos(this.t * .45) * 4; sx = clamp((tx - this.pos.x) / 5, -1, 1); sy = clamp((ty - this.pos.y) / 4, -1, 1); }
-    const near = gates.find(g => g.obj.position.z > -70); // a gentle nudge toward gates for little pilots
-    if (near && pilots.length) { sx += clamp((near.at.x - this.pos.x) / 14, -.3, .3); sy += clamp((near.at.y - this.pos.y) / 10, -.3, .3); }
+    const near = gates.find(g => g.obj.position.z > -70), pull = this.ctx.gentle ? .55 : .3; // a gentle nudge toward gates for little pilots
+    if (near && pilots.length) { sx += clamp((near.at.x - this.pos.x) / 14 * (pull / .3), -pull, pull); sy += clamp((near.at.y - this.pos.y) / 10 * (pull / .3), -pull, pull); }
     this.vel.x = damp(this.vel.x, sx * 17, 4.5, dt); this.vel.y = damp(this.vel.y, sy * 11, 4.5, dt);
     this.pos.x = clamp(this.pos.x + this.vel.x * dt, -RX, RX); this.pos.y = clamp(this.pos.y + this.vel.y * dt, -RY, RY);
     const boost = pilots.some(p => p.fire) && gunners.length && this.mode !== 'idle' ? 1.55 : 1; this.speed = damp(this.speed, this.want * boost, 1.6, dt);
@@ -156,7 +156,7 @@ export class Space extends Mission {
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
       if (this.mode === 'gates') { this.asteroid(); this.spawnT = 1; }
-      if (this.mode === 'storm') { this.asteroid(1.15); this.spawnT = .38; }
+      if (this.mode === 'storm') { this.asteroid(1.15); this.spawnT = this.ctx.gentle ? .7 : .38; }
       if (this.mode === 'drones') { if (this.objs.filter(o => o.kind === 'drone').length < 3 + this.players.length) this.drone(); this.spawnT = .9; }
     }
     if (this.boss?.parent) { const b = this.boss.position; b.y = damp(b.y, 7, 1.1, dt); b.z = damp(b.z, -62, .8, dt); if (!this.bossHurt) b.x = Math.sin(this.t * .5) * 11; this.boss.rotation.y = Math.sin(this.t * .7) * .12; this.boss.rotation.z = this.bossHurt ? Math.sin(this.t * 14) * .08 : Math.sin(this.t) * .05; if (this.bossHurt && Math.random() < dt * 8) this.fx.burst(worldPos(this.boss).add(V(rand(-9, 9), rand(-3, 5), 5)), ['#777', '#ff8a3c'], 8, { speed: 5, size: .5, up: 4 }); }
@@ -173,7 +173,7 @@ export class Space extends Mission {
         const d = Math.hypot(m.position.x - this.pos.x, m.position.y - this.pos.y);
         if (o.kind === 'gate') {
           o.dead = true; this.scene.remove(m);
-          if (d < 5.4) { this.gates++; const who = pilots.length ? pilots : gunners; for (const p of who) { this.star(p, 3); this.ctx.fx(p, 'star'); } hud.callout(pick(['WOOHOO!', 'YES!', 'ZOOM!', 'AMAZING!']), '+3 ⭐', 1); this.ctx.sfx('ring'); hud.flash('#ffe14d', .3); this.fx.burst(this.pos.clone().add(V(0, 0, -9)), ['#ffe14d', '#fff'], 30, { speed: 10, size: .2 }); }
+          if (d < (this.ctx.gentle ? 7.5 : 5.4)) { this.gates++; const who = pilots.length ? pilots : gunners; for (const p of who) { this.star(p, 3); this.ctx.fx(p, 'star'); } hud.callout(pick(['WOOHOO!', 'YES!', 'ZOOM!', 'AMAZING!']), '+3 ⭐', 1); this.ctx.sfx('ring'); hud.flash('#ffe14d', .3); this.fx.burst(this.pos.clone().add(V(0, 0, -9)), ['#ffe14d', '#fff'], 30, { speed: 10, size: .2 }); }
         } else { o.dead = true; this.scene.remove(m); if (d < o.r + 1.3) { this.fx.burst(this.pos.clone().add(V(0, 0, -6)), ['#d8a478', '#9dff5a'], 18, { speed: 9, size: .25 }); this.hurt(); } }
       }
     }
@@ -184,7 +184,7 @@ export class Space extends Mission {
     const shooters = gunners.length ? gunners : pilots;
     for (const p of this.players) {
       const shooting = shooters.includes(p); if (!shooting) { hud.cross(p, false); continue; }
-      if (!gunners.length) { const n = targets.map(o => ({ o, z: worldPos(o.obj) })).filter(q => q.z.z > -130).sort((x, y) => y.z.z - x.z.z)[0]; const s = n ? n.z.clone().project(cam) : { x: 0, y: 0 }; p.ax = damp(p.ax, clamp(s.x, -.95, .95), 7, dt); p.ay = damp(p.ay, clamp(s.y, -.8, .9), 7, dt); }
+      if (!gunners.length || p.little) this.autoAim(p, targets.map(o => worldPos(o.obj)).sort((x, y) => y.z - x.z)[0], dt);
       const t = aimAt(cam, p.ax, p.ay, targets); hud.cross(p, true, !!t);
       const c = (this.cool.get(p) || 0) - dt; this.cool.set(p, c); if (p.fire && c <= 0) { this.shoot(p, t); this.cool.set(p, .17); }
     }

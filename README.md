@@ -19,6 +19,11 @@ One to four players. Nobody can lose, a narrator reads things aloud, and every m
 Tips: hold phones with two hands or use a wrist strap, since kids will swing them. `F` toggles full screen, `Esc` returns to the lobby. **Menu** on a phone has *Switch seats* for fair turns.
 No phone? Press `K` in the lobby: arrows steer, mouse aims and fires, space does the moves, `1`–`3` pick battle moves.
 
+### Toddlers and preschoolers
+
+The default pace is *little kids*: slower, softer roars, fewer hazards, bigger catch zones. Change it on the start screen.
+On a toddler's phone turn on **little helper** in the lobby. The whole screen becomes one button, aiming is automatic, it can't get knocked out, and it can't start, stop or quit the game. Menus on every phone need a one second hold.
+
 ## How it works
 
 Plain HTML and JavaScript with no build step. `js/tv.js` runs the game and decides what each phone shows; `js/phone.js` just draws that and streams tilt, aim and shake.

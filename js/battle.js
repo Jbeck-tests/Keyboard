@@ -30,21 +30,21 @@ export class Battle extends Mission {
     return { ctl: 'wait', title: M.name, color: M.color, msg: b.ph === 'dizzy' ? '😵‍💫 Dizzy!' : b.ph === 'rest' ? 'Great attack!' : 'Watch the TV!' };
   }
   action(p, a, v) { if (a === 'move' && p.b.ph === 'choose') { p.b.move = clamp(+v | 0, 0, 2); p.b.c = 0; p.b.t = 0; p.b.ph = p.b.move === 0 ? 'swing' : 'charge'; this.ctx.fx(p, 'pop'); } }
-  gesture(p) { super.gesture(p); if (!this.prompt && p.b.ph === 'swing' && p.b.t < 0) this.attack(p); }
+  gesture(p) { super.gesture(p); if (p.little && !this.prompt && p.b.ph === 'choose' && this.foe) { p.b.move = 0; this.attack(p); return; } if (!this.prompt && p.b.ph === 'swing' && p.b.t < 0) this.attack(p); }
   ready() { for (const p of this.team) { p.b.ph = 'choose'; p.b.t = 0; } }
 
   *script() {
     const { say, sfx } = this.ctx; hud.goal('⚔️', 'Monster Arena'); hud.callout('MONSTER ARENA', 'Your monsters are ready!', 3); say('Welcome to the monster arena! Your monsters are ready to battle!'); for (const p of this.team) { p.b.hop = 1; sfx('chirp'); yield .7; } yield 2;
     for (const F of FOES) {
-      const f = this.foe = { ...foe(F), F, max: F.hp * (.45 + .55 * Math.max(1, this.team.length)), hit: 0, lunge: 0, dizzy: false }; f.hp = f.max; f.root.position.set(0, 26, -13); this.scene.add(f.root); this.drop = true; yield () => f.root.position.y <= .05; this.drop = false; this.jolt(1); sfx('thud'); sfx(F.boss ? 'bigroar' : 'grumble'); this.fx.burst(V(0, .5, -13), ['#f4e3b5', '#dbb87a'], 40, { speed: 14, size: .5, up: 3, gravity: 10 });
+      const f = this.foe = { ...foe(F), F, max: (this.ctx.gentle ? .75 : 1) * F.hp * (.45 + .55 * Math.max(1, this.team.length)), hit: 0, lunge: 0, dizzy: false }; f.hp = f.max; f.root.position.set(0, 26, -13); this.scene.add(f.root); this.drop = true; yield () => f.root.position.y <= .05; this.drop = false; this.jolt(1); sfx('thud'); sfx(F.boss ? 'bigroar' : 'grumble'); this.fx.burst(V(0, .5, -13), ['#f4e3b5', '#dbb87a'], 40, { speed: 14, size: .5, up: 3, gravity: 10 });
       const W = Object.values(MONSTERS).find(m => m.type === F.weak); hud.callout((F.boss ? 'BOSS! ' : 'A WILD ') + F.name.toUpperCase(), F.boss ? 'The king of the mountain!' : 'appeared!', 3); say(F.boss ? `Oh wow! It is the boss! ${F.name}!` : `A wild ${F.name} appeared! It looks grumpy.`); yield 3.4;
       say('Pick a move on your phone!'); this.ready(); let next = this.t + (F.boss ? 10 : 12);
       while (f.hp > 0) {
         yield () => f.hp <= 0 || this.t > next; if (f.hp <= 0) break;
         // The foe attacks: everyone lifts their phone like a shield.
-        f.rage = true; sfx('grumble'); say(pick(['Shields up!', 'Look out! Shields up!', 'Hold up your shield!'])); this.ask('shield', 'SHIELDS UP! Lift your phone high!', '🛡️'); yield 3;
+        f.rage = true; sfx('grumble'); say(pick(['Shields up!', 'Look out! Shields up!', 'Hold up your shield!'])); this.ask('shield', 'SHIELDS UP! Lift your phone high!', '🛡️'); yield this.ctx.gentle ? 4 : 3;
         const did = this.did; this.prompt = null; f.rage = false; f.lunge = 1; sfx('whoosh'); yield .25;
-        for (const p of this.team) { const at = worldPos(p.b.m.root).add(V(0, 2.4, 0)); this.shots.fire(group(null, [0, 0, 0], glow(F.boss ? '#ff5a3d' : '#b98cff', 4), emoji(F.icon, 1.8)), worldPos(f.root).add(V(0, 5, 2)), at, { time: .55, done: q => { if (did.has(p) || p.b.sh > .3) { sfx('shield'); this.star(p, 2, q); this.fx.burst(q, ['#7fe0ff', '#fff'], 22, { speed: 9, size: .22 }); this.ctx.fx(p, 'shield'); } else { sfx('hit'); this.jolt(.5); this.hearts = Math.max(0, this.hearts - 1); p.b.ph = 'dizzy'; p.b.t = 2.2; this.fx.burst(q, ['#ffce3d', '#ff5f8f'], 22, { speed: 8, size: .3 }); this.ctx.fx(p, 'bump'); } } }); }
+        for (const p of this.team) { const at = worldPos(p.b.m.root).add(V(0, 2.4, 0)); this.shots.fire(group(null, [0, 0, 0], glow(F.boss ? '#ff5a3d' : '#b98cff', 4), emoji(F.icon, 1.8)), worldPos(f.root).add(V(0, 5, 2)), at, { time: .55, done: q => { if (p.little || did.has(p) || p.b.sh > .3) { sfx('shield'); this.star(p, 2, q); this.fx.burst(q, ['#7fe0ff', '#fff'], 22, { speed: 9, size: .22 }); this.ctx.fx(p, 'shield'); } else { sfx('hit'); this.jolt(.5); this.hearts = Math.max(0, this.hearts - 1); p.b.ph = 'dizzy'; p.b.t = 2.2; this.fx.burst(q, ['#ffce3d', '#ff5f8f'], 22, { speed: 8, size: .3 }); this.ctx.fx(p, 'bump'); } } }); }
         yield 1.4;
         if (this.hearts <= 0) { hud.callout('OH NO!', 'Our monsters need a cheer!', 2.5); say('Our monsters are tired! Shake your phones and cheer for them!'); yield* this.shakeUntilFull('SHAKE and CHEER!', '💖'); this.hearts = 6; sfx('ring'); for (const p of this.team) { p.b.hop = 1; this.fx.burst(worldPos(p.b.m.root).add(V(0, 3, 0)), ['#ff7aa8', '#fff'], 18, { speed: 6, size: .28, up: 4 }); } this.ready(); }
         next = this.t + (F.boss ? 8 : 10);

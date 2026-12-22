@@ -37,6 +37,9 @@ function roar(pitch = 1, dur = 1.5, vol = 0.5) {
   sh.connect(f); f.connect(env(t, vol, 0.08, dur)); for (const x of [o, o2, wob]) { x.start(t); x.stop(t + dur + 0.05); }
   noise(500, 1600 * pitch, dur * 0.8, vol * 0.5, 0, 'bandpass', out, 1, 0.1);
 }
+let soft = false;
+/** Gentle mode: quieter, higher roars and smaller booms for the youngest players. */
+export function gentleSounds(on) { soft = on; }
 const SFX = {
   pew: () => tone('square', 1100, 180, 0.16, 0.09),
   toss: () => noise(500, 1800, 0.18, 0.14, 0, 'bandpass'),
@@ -46,7 +49,7 @@ const SFX = {
   ring: () => [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, 0.3, 0.17, i * 0.06)),
   hit: () => { noise(2500, 300, 0.15, 0.25); tone('square', 220, 90, 0.12, 0.1); },
   boom: () => { noise(1800, 60, 0.8, 0.6); tone('sine', 140, 30, 0.6, 0.5); },
-  bigboom: () => { for (let i = 0; i < 5; i++) { noise(2400, 50, 1.2, 0.5, i * 0.22); tone('sine', 160, 25, 0.9, 0.4, i * 0.22); } },
+  bigboom: () => { for (let i = 0; i < (soft ? 2 : 5); i++) { noise(2400, 50, 1.2, 0.5, i * 0.22); tone('sine', 160, 25, 0.9, 0.4, i * 0.22); } },
   thud: () => { noise(400, 60, 0.3, 0.5); tone('sine', 110, 35, 0.3, 0.5); },
   step: () => tone('sine', 75, 32, 0.16, 0.35),
   whoosh: () => noise(300, 2600, 0.5, 0.3, 0, 'bandpass', out, 1, 0.12),
@@ -60,7 +63,7 @@ const SFX = {
   chirp: () => { tone('sine', 900, 1600, 0.1, 0.2); tone('sine', 1300, 2100, 0.12, 0.2, 0.11); },
   zapbig: () => { for (let i = 0; i < 6; i++) tone('sawtooth', 1500 - i * 150, 90, 0.12, 0.13, i * 0.05); noise(4000, 400, 0.4, 0.3); },
   win: () => [523, 523, 523, 698, 880, 784, 1046].forEach((f, i) => { const at = [0, .13, .26, .4, .56, .72, .88][i]; tone('square', f, f, i === 6 ? 0.9 : 0.16, 0.11, at); tone('triangle', f / 2, f / 2, i === 6 ? 0.9 : 0.16, 0.2, at); }),
-  roar: () => roar(1), bigroar: () => roar(0.7, 2, 0.6), screech: () => roar(3.4, 1, 0.3), grumble: () => roar(1.5, 0.7, 0.3),
+  roar: () => soft ? roar(1.7, .9, .2) : roar(1), bigroar: () => soft ? roar(1.4, 1.1, .22) : roar(0.7, 2, 0.6), screech: () => roar(3.4, 1, 0.3), grumble: () => roar(1.5, 0.7, 0.3),
 };
 export function sfx(name) { if (ac?.state === 'running') SFX[name]?.(); }
 

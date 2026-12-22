@@ -213,6 +213,8 @@ export class Mission {
   ask(g, label, icon) { this.prompt = { g, label, icon }; this.did = new Set(); this.upSeen = new Map(this.players.map(p => [p, p.up > .9])); }
   didMove(p) { if (this.prompt && this.did && !this.did.has(p)) { this.did.add(p); this.ctx.fx(p, 'pop'); this.onDid?.(p); } }
   gesture(p) { if (this.did && this.prompt && this.prompt.g !== 'shake') this.didMove(p); }
+  /** Little helpers never aim: their crosshair drifts to the nearest target for them. */
+  autoAim(p, pos, dt) { const s = pos ? pos.clone().project(this.camera) : { x: 0, y: 0 }; p.ax = damp(p.ax, clamp(s.x, -.95, .95), 7, dt); p.ay = damp(p.ay, clamp(s.y, -.8, .9), 7, dt); }
   star(p, n = 1, pos) { if (p) p.stars += n; this.ctx.team.stars += n; if (pos) hud.pop(this.camera, pos, '+' + n + ' ⭐', p?.color || '#ffd84d'); }
   action() {} update() {} ui() { return { ctl: 'wait', msg: '' }; }
   dispose() { this.over = true; hud.clear(); dispose(this.scene); }
