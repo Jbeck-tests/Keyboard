@@ -198,7 +198,7 @@ export class Mission {
       const ready = typeof this.wait === 'function' ? this.wait() : (this.wait -= dt) <= 0;
       if (ready) { const r = this.run.next(); if (r.done) this.run = null; else this.wait = r.value ?? 0; }
     }
-    if (this.over) return;
+    if (this.over || this.showing) return;
     this.update(dt); this.fx.update(dt); this.shots.update(dt); hud.prompt(this.prompt);
   }
   jolt(n) { this.shake = Math.min(1.2, this.shake + n); }

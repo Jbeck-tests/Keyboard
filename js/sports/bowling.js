@@ -1,6 +1,6 @@
 // Ten-pin bowling with real pins: they are rigid bodies that knock each other over.
 import * as C from '../../vendor/cannon-es.js';
-import { Sport, THREE, V, clamp, lerp, damp, rand, hud, extra, tex, plane, groundMat, box, std, sign, ball, indoors, lamp, record, group } from './common.js';
+import { Sport, THREE, V, clamp, lerp, damp, rand, hud, extra, tex, plane, groundMat, box, std, sign, ball, indoors, lamp, record, best, group } from './common.js';
 import { BowlScore } from './rules.js';
 import { BOWL, ROLL } from './moves.js';
 import { STAND } from './athlete.js';
@@ -8,6 +8,8 @@ import { STAND } from './athlete.js';
 export const load = () => extra(['laminate_floor_02', 'wood_floor', 'red_sand'], 'hall');
 const HEAD = -18.29, HALF = .5271, BR = .1085, IN = .0254, PINS = [[0, 0], [-1, 1], [1, 1], [-2, 2], [0, 2], [2, 2], [-3, 3], [-1, 3], [1, 3], [3, 3]].map(([x, r]) => [x * .1524, HEAD - r * .264]), COM = .147;
 const profile = [[0, .9], [.12, 1.02], [.75, 1.414], [2.25, 1.965], [3.375, 2.26], [4.5, 2.383], [5.875, 2.28], [7.25, 1.855], [8.625, 1.245], [9.375, .98], [10, .895], [10.875, .935], [11.75, 1.055], [12.625, 1.18], [13.5, 1.273], [14.2, 1.13], [14.7, .8], [14.94, .4], [15, 0]].map(([h, r]) => new THREE.Vector2(r * IN, h * IN - COM));
+/** Spare practice, easiest first. Pins count from 0 at the front. */
+const RACKS = [[4], [0, 2], [6], [9], [1, 4, 7], [2, 5, 9], [0, 1, 3, 6], [2, 9]];
 const OFF = [.05, .028, .014];
 let pinGeo, pinMat;
 function pinParts() {
@@ -18,7 +20,7 @@ function pinParts() {
 export default class Bowling extends Sport {
   static music = 'alley';
   constructor(ctx) {
-    super(ctx); if (this.people.length === 1) this.lineup = [...this.people, this.bot('#ffd6e4')]; else this.lineup = this.people; this.cards = this.lineup.map(() => new BowlScore(+this.len)); this.#alley(); this.#physics();
+    super(ctx); this.reel = 9; this.drill = this.len === 'spares'; if (this.people.length === 1 && !this.drill) this.lineup = [...this.people, this.bot('#ffd6e4')]; else this.lineup = this.people; this.cards = this.lineup.map(() => new BowlScore(+this.len || 3)); this.#alley(); this.#physics();
     this.bowlers = this.lineup.map((q, i) => { const a = this.athlete(q, { shorts: '#2a3044' }); a.root.position.set(1.9 + (i % 2) * .9, .0, 4.9 + (i >> 1) * 1.1); a.root.rotation.y = .5; a.seat = a.root.position.clone(); a.hold(STAND); a.shotX = 0; a.aim = 0; this.alive(a, (p, dt) => this.#live(a, p, dt)); return a; });
     this.cam([0, 1.75, 6.4], [0, .5, -8], { cut: true, fov: 42 }); this.state = 'wait'; this.#board();
   }
@@ -47,17 +49,29 @@ export default class Bowling extends Sport {
   rack(up = this.pins.map(() => true)) { this.pins.forEach((p, i) => { p.up = up[i]; const b = p.b; b.velocity.setZero(); b.angularVelocity.setZero(); b.quaternion.set(0, 0, 0, 1); if (up[i]) { b.position.set(PINS[i][0], COM + .0005, PINS[i][1]); b.type = C.Body.DYNAMIC; b.collisionResponse = true; b.wakeUp(); } else { b.position.set(PINS[i][0], -3 - i, -30); b.type = C.Body.STATIC; } p.m.visible = p.r.visible = up[i]; }); }
   #fallen() { return this.pins.map(p => { if (!p.up) return false; const y = new C.Vec3(0, 1, 0); p.b.quaternion.vmult(y, y); return y.y < .8 || p.b.position.y < .1 || Math.abs(p.b.position.x) > .62; }); }
   #board() {
+    if (this.drill) return hud.board(`<table>${this.lineup.map((q, i) => `<tr${this.turn === i ? ' class="now"' : ''}><td class="n">${this.dot(q)}</td>${RACKS.map((_, j) => `<td class="${q.got?.[j] == null ? 'dim' : ''}">${q.got?.[j] == null ? '·' : q.got[j] ? '✓' : '✗'}</td>`).join('')}<td class="hot">${(q.got || []).filter(Boolean).length}</td></tr>`).join('')}</table>`);
     const n = +this.len, head = Array.from({ length: n }, (_, i) => `<th class="dim">${i + 1}</th>`).join(''); hud.board(`<table><tr><th></th>${head}<th></th></tr>${this.lineup.map((q, i) => { const c = this.cards[i], T = c.totals(); return `<tr${this.turn === i ? ' class="now"' : ''}><td class="n">${this.dot(q)}</td>${c.frames.map((f, j) => `<td class="${c.at === j && this.turn === i ? '' : f.length ? '' : 'dim'}">${c.marks(j).join(' ') || '·'}<small>${T[j] ?? '&nbsp;'}</small></td>`).join('')}<td class="hot">${c.total}</td></tr>`; }).join('')}</table>`);
   }
 
+  *#spares() {
+    const { say, sfx } = this.ctx, old = best('bowling-spares'); hud.callout('SPARE PRACTICE', old === 'New!' ? 'One ball at each rack' : old, 2.6); say('Spare practice. One ball at each rack.'); this.cam([1.6, .8, -12], [0, .3, -18.5], { cut: true, fov: 38 }); yield .1; this.cam([0, 1.75, 6.4], [0, .5, -8], { k: 1.1, fov: 42 }); yield 2.4; this.lineup.forEach(q => { q.got = []; });
+    for (const [j, R] of RACKS.entries()) for (let i = 0; i < this.lineup.length; i++) {
+      const per = this.lineup[i], a = this.bowlers[i], up = this.pins.map((_, n) => R.includes(n)); this.turn = i; this.who = a; this.state = 'wait'; this.rack(up); this.#board(); a.goal = [0, 2.9]; this.cam([.35, 1.0, HEAD + 2.6], [0, .2, HEAD - .4], { cut: true, fov: 34 }); hud.callout(`RACK ${j + 1}`, this.lineup.length > 1 ? per.name : R.length > 1 ? `${R.length} pins` : 'One pin', 1.2); if (this.lineup.length > 1) say(`${per.name}.`); yield 1.3;
+      yield* this.#throw(a, per); const down = this.#fallen().filter(Boolean).length, all = down === R.length; per.got[j] = all; this.#board(); hud.callout(all ? 'CLEARED!' : down ? `${R.length - down} LEFT` : 'MISSED', '', 1.2); if (all) { this.cheer(.8); sfx('star'); } else sfx('aww'); this.mood(a, all); yield 1.3; a.goal = [a.seat.x, a.seat.z];
+      yield* this.#sweep(null); if (this.lineup.length < 2) yield .1;
+    }
+    this.turn = -1; this.#board(); const s = this.lineup.map(q => q.got.filter(Boolean).length), top = Math.max(...s), n = s.indexOf(top), W = this.lineup[n], many = s.length > 1, tie = s.filter(v => v === top).length > 1, a = this.bowlers[n]; this.who = null; this.cheer(1); this.mood(a, true); this.cam([a.root.position.x * .4, 1.6, a.root.position.z - 3.4], [a.root.position.x, 1.2, a.root.position.z], { k: 2.5, fov: 40 }); a.root.rotation.y = 0; const t = `${top} of ${RACKS.length}`; hud.callout(many ? tie ? "IT'S A TIE!" : `${W.name.toUpperCase()} WINS!` : top === RACKS.length ? 'PERFECT!' : `${t} CLEARED`, many ? t : '', 3.4); say(many ? tie ? "It's a tie!" : `${W.name} wins!` : `${top} racks cleared.`);
+    const fresh = record('bowling-spares', top, `Best ${t} cleared`); yield* this.wrap('🎳', many ? tie ? "It's a tie!" : `${W.name} wins!` : `${t} cleared`, fresh ? 'New record!' : best('bowling-spares'), s.map(v => `${v} of ${RACKS.length}`), 'bowling', s.map(v => v / 7));
+  }
   *script() {
+    if (this.drill) return yield* this.#spares();
     const { say, sfx } = this.ctx; hud.callout('BOWLING', `${this.len} frames`); say('Welcome to the lanes!'); this.cam([1.6, .8, -12], [0, .3, -18.5], { cut: true, fov: 38 }); yield .1; this.cam([0, 1.75, 6.4], [0, .5, -8], { k: 1.1, fov: 42 }); yield 2.6;
     for (let f = 0; f < +this.len; f++) for (let i = 0; i < this.lineup.length; i++) {
       const per = this.lineup[i], card = this.cards[i], a = this.bowlers[i]; this.turn = i; this.who = a; this.rack(); this.#board(); if (this.lineup.length > 1 || !f) { say(`${per.name}, you're up.`); hud.callout(per.name.toUpperCase(), f === +this.len - 1 ? 'Last frame!' : `Frame ${f + 1}`, 1.4); }
       a.goal = [0, 2.9]; let stood = null;
       while (!card.full(f)) {
         const before = card.standing; yield* this.#throw(a, per); const down = this.#fallen(), k = down.filter(Boolean).length, left = this.pins.map((p, j) => p.up && !down[j]), r = card.roll(k); this.#board(); stood = left;
-        const wide = left[6] && left[9] && !left[0]; if (r === 'strike') { const run = this.#streak(card); this.strikes = run; hud.callout(['', 'STRIKE!', 'DOUBLE!', 'TURKEY!'][run] || `${run} IN A ROW!`, '', 2.2); say(['', 'Strike!', 'Two in a row!', 'A turkey! Three strikes!'][run] || `${run} strikes in a row!`); this.cheer(1); sfx('ring'); this.fx.explode(V(0, .6, HEAD), .5, { smoke: false }); } else if (r === 'spare') { hud.callout('SPARE!', '', 1.8); say('Nice spare.'); this.cheer(.8); sfx('star'); } else { hud.callout(k ? String(k) : this.bb.gut ? 'GUTTER BALL' : 'MISS', wide ? 'Ooh, a split' : '', 1.3); if (!k) sfx('aww'); else sfx('clap'); }
+        const wide = left[6] && left[9] && !left[0]; if (r === 'strike') { const run = this.#streak(card); this.strikes = run; hud.callout(['', 'STRIKE!', 'DOUBLE!', 'TURKEY!'][run] || `${run} IN A ROW!`, '', 2.2); say(['', 'Strike!', 'Two in a row!', 'A turkey! Three strikes!'][run] || `${run} strikes in a row!`); this.cheer(1); sfx('ring'); this.fx.explode(V(0, .6, HEAD), .5, { smoke: false }); yield 1.1; const lots = this.lineup.length > 2 && run < 2; if (!lots) yield* this.replay({ at: this.hitAt + .1, before: .5, after: 1.5, slow: .16, view: t => [[.5 - t * .12, .6, HEAD + 1.75], [0, .12, HEAD - .35], 46] }); } else if (r === 'spare') { hud.callout('SPARE!', '', 1.8); say('Nice spare.'); this.cheer(.8); sfx('star'); } else { hud.callout(k ? String(k) : this.bb.gut ? 'GUTTER BALL' : 'MISS', wide ? 'Ooh, a split' : '', 1.3); if (!k) sfx('aww'); else sfx('clap'); }
         this.mood(a, r === 'strike' || r === 'spare' || k > 6); yield 1.3; const more = !card.full(f); this.cam([0, 1.5, -13.2], [0, .3, -18.6], { k: 3, fov: 36 }); if (more || true) yield* this.#sweep(more && left.some(Boolean) && card.standing < 10 ? left : null); yield .1;
       }
       a.goal = [a.seat.x, a.seat.z];
@@ -79,6 +93,7 @@ export default class Bowling extends Sport {
     if (this.path) { for (let i = 0; i < this.path.length; i++) put(...this.path[i]); D.material.color.set('#ff5fb0'); } else { const P = a.per.p, r = this.#start(a, { p: .55, w: this.shot?.w ?? (P?.back != null ? P.twist || 0 : 0) }), far = [HEAD, -13, -8][this.level]; let last = 0; for (let i = 0; i < 1200 && r.z > far && Math.abs(r.x) < HALF; i++) { Bowling.glide(r, 1 / 120); if (last - r.z > .42) { last = r.z; put(r.x, r.z); } } D.material.color.set('#19c8ff'); }
     D.count = n; D.instanceMatrix.needsUpdate = true; D.visible = true;
   }
+  props() { return [...(this.pins || []).flatMap(p => [p.m, p.r]), ...[...(this.balls || new Map()).values()].flatMap(b => [b.m, b.r])]; }
   *#throw(a, per) {
     this.state = 'walk'; a.there = false; this.bb.gut = false; a.shotX = 0; a.aim = 0; this.hit = null; this.shot = null; this.path = null; if (!this.balls.has(a)) { const m = this.#ballMesh(per.color), r = m.clone(); this.scene.add(m); this.mirror.add(r); this.balls.set(a, { m, r }); } this.turnNo = (this.turnNo || 0) + 1; yield () => a.there; this.state = 'aim'; const t0 = this.t; let plan;
     if (!per.human) { const open = this.pins.map((p, i) => p.up ? PINS[i] : null).filter(Boolean), all = open.length === 10, e = () => rand(-1, 1) * rand(.3, 1) * OFF[this.level], tx = all ? .055 : open.reduce((s, q) => s + q[0], 0) / open.length * .92, spin = all ? -.5 : 0, x = all ? .28 : clamp(-tx * .4, -.4, .4); plan = { x, w: spin, p: rand(.5, .75), aim: Bowling.solve(x, spin, tx) + e() * .13 }; }
@@ -103,9 +118,9 @@ export default class Bowling extends Sport {
   }
   action(p, act, v) { const a = this.who; if (!a || a.per.p !== p || this.state !== 'aim' && this.state !== 'swing') return; v = clamp(+v || 0, -1, 1); if (act === 'x') a.shotX = v * .42; if (act === 'a') a.aim = v * .05; }
   update(dt) {
-    for (const a of this.bowlers) { if (!a.goal) continue; const p = a.root.position, playing = a === this.who && this.state !== 'count' && this.state !== 'crash' && this.state !== 'wait', gx = a.goal[0] + (playing ? a.shotX - .3 : 0), d = Math.hypot(gx - p.x, a.goal[1] - p.z), v = Math.min(2.6, d * 6); if (d < .08) a.there = true; if (!a.clip || d > .5) { p.x += (gx - p.x) * Math.min(1, v * dt / (d || 1)); p.z += (a.goal[1] - p.z) * Math.min(1, v * dt / (d || 1)); } a.speed = v > .4 && !a.clip ? v : 0; const turn = a.speed ? Math.atan2(-(gx - p.x), -(a.goal[1] - p.z)) : a === this.who ? 0 : .5; a.root.rotation.y += Math.atan2(Math.sin(turn - a.root.rotation.y), Math.cos(turn - a.root.rotation.y)) * Math.min(1, dt * 8); a.hold(a === this.who ? BOWL : STAND, 7); }
+    for (const a of this.bowlers) { if (!a.goal) continue; const p = a.root.position, playing = a === this.who && this.state !== 'count' && this.state !== 'crash' && this.state !== 'wait', gx = a.goal[0] + (playing ? a.shotX - .3 * a.hand : 0), d = Math.hypot(gx - p.x, a.goal[1] - p.z), v = Math.min(2.6, d * 6); if (d < .08) a.there = true; if (!a.clip || d > .5) { p.x += (gx - p.x) * Math.min(1, v * dt / (d || 1)); p.z += (a.goal[1] - p.z) * Math.min(1, v * dt / (d || 1)); } a.speed = v > .4 && !a.clip ? v : 0; const turn = a.speed ? Math.atan2(-(gx - p.x), -(a.goal[1] - p.z)) : a === this.who ? 0 : .5; a.root.rotation.y += Math.atan2(Math.sin(turn - a.root.rotation.y), Math.cos(turn - a.root.rotation.y)) * Math.min(1, dt * 8); a.hold(a === this.who ? BOWL : STAND, 7); }
     const a = this.who; this.arrow.visible = this.state === 'aim' || this.state === 'swing'; if (a && (this.arrow.visible && a.per.p || this.path)) this.#dots(a); else if (this.dotsM) this.dotsM.visible = false; if (!a) return this.#show(); const B = this.balls.get(a);
-    if (this.arrow.visible) { this.arrow.position.x = a.shotX; this.arrow.rotation.y = -a.aim; this.arrow.material.uniforms.t.value = this.t; if (a.per.p && !a.per.p.link) { a.shotX = clamp(a.shotX + a.per.p.steer * dt * .5, -.42, .42); a.aim = clamp(a.aim + a.per.p.climb * dt * .04, -.05, .05); } this.cam([a.shotX * .6 + .85, 2.5, 5.9], [a.shotX * .35 + .12, .1, -7], { k: 4, fov: 40 }); }
+    if (this.arrow.visible) { this.arrow.position.x = a.shotX; this.arrow.rotation.y = -a.aim; this.arrow.material.uniforms.t.value = this.t; if (a.per.p && !a.per.p.link) { a.shotX = clamp(a.shotX + a.per.p.steer * dt * .5, -.42, .42); a.aim = clamp(a.aim + a.per.p.climb * dt * .04, -.05, .05); } this.cam([a.shotX * .6 + .85 * a.hand, 2.5, 5.9], [a.shotX * .35 + .12 * a.hand, .1, -7], { k: 4, fov: 40 }); }
     if (this.state === 'swing' && a.clip) { const c = a.clip; if (this.shot) c.rate = c.t < .95 ? 2.6 : lerp(.85, 1.5, this.shot.p); else if (a.per.p) { c.rate = 0; this.back = damp(this.back || 0, this.drawn(a.per), 20, dt); c.t = lerp(.12, .95, clamp(this.back)); } else if (c.t >= c.stopAt) { c.rate = 0; } a.root.position.z = lerp(2.9, .75, clamp(c.t / 1.2)); if (this.shot && c.t >= 1.2) { this.#release(a); c.rate = 1; } }
     if (B) { if (this.state === 'roll' || this.state === 'crash') this.#rollBall(dt, B); else if (this.state !== 'count') { a.root.updateMatrixWorld(true); a.B.handR.localToWorld(B.m.position.copy(a.grip('R'))); B.m.position.y -= .06; B.m.visible = true; } B.r.visible = B.m.visible && B.m.position.z < .3; B.r.position.copy(B.m.position); B.r.quaternion.copy(B.m.quaternion); }
     for (const [q, m] of this.balls) if (q !== a) m.m.visible = m.r.visible = false; this.#show();

@@ -53,6 +53,11 @@ export class Athlete {
     this.P = mixPose(STAND, STAND, 0); this.want = STAND; this.stiff = 10; this.two = two; this.t = Math.random() * 9; this.phase = 0; this.speed = 0; this.dir = 0;
     if (tool) this.give(tool);
   }
+  /** Left-handers are right-handers in a mirror: every pose, grip and swing flips with them. */
+  hand = 1;
+  southpaw() { this.hand = -1; this.in.scale.x *= -1; return this; }
+  /** A point given in pose space, in the world. */
+  spot([x, y, z]) { return this.root.localToWorld(V(x * this.hand, y, z)); }
   /** Where a fist closes, relative to the hand joint. */
   grip(s) { const D = this.rest['hand' + s].clone().sub(this.rest['fore' + s]).normalize(), N = V().crossVectors(D, V(0, 0, -1)).normalize(); return D.multiplyScalar(.185).addScaledVector(N, s === 'R' ? -.03 : -.03); }
   give(obj, s = 'R') { const g = new THREE.Group(); g.position.copy(this.grip(s)); g.scale.setScalar(1 / this.k); g.add(obj); this.B['hand' + s].add(g); obj.traverse(o => { if (o.isMesh) o.castShadow = true; }); return this.held = g; }
@@ -67,11 +72,12 @@ export class Athlete {
   }
   /** Lay a run cycle over a pose. dir is the direction of travel relative to where the body faces. */
   #stride(p, dt) {
-    const v = this.speed, k = clamp(v / 2.2), len = lerp(.55, 1.15, clamp(v / 6)); this.phase += v * dt / (len * 1.25); const o = mixPose(p, p, 0), s = Math.sin(this.dir), c = Math.cos(this.dir);
+    const v = this.speed, k = clamp(v / 2.2), len = lerp(.55, 1.15, clamp(v / 6)); this.phase += v * dt / (len * 1.25); const o = mixPose(p, p, 0), way = this.heading ?? 0, s = Math.sin(way) * this.hand, c = Math.cos(way);
     for (const [i, n] of ['fR', 'fL'].entries()) { const u = (this.phase + i * .5) % 1, st = .42, a = u < st ? .5 - u / st : -.5 + (u - st) / (1 - st), lift = u < st ? 0 : Math.sin((u - st) / (1 - st) * Math.PI), w = i ? -1 : 1; o[n] = [lerp(p[n][0], w * .1 + s * a * len * -1 * -1, k), lift * lerp(.1, .34, clamp(v / 6)) * k, lerp(p[n][2], -c * a * len, k), p[n][3] * (1 - k), (u < st ? Math.max(0, u / st - .6) * -1.2 : -lift * .9) * k]; }
     const sw = Math.sin(this.phase * 2 * Math.PI) * k; o.hip = [p.hip[0], p.hip[1] - .05 * k + Math.abs(Math.cos(this.phase * 2 * Math.PI)) * .05 * k, p.hip[2]]; o.ln = [p.ln[0] + .12 * k * c, p.ln[1] + .1 * k * s]; if (this.pump) { o.R = [.24, 1.08, -.05 + sw * .3]; o.L = [-.24, 1.08, -.05 - sw * .3]; } o.tw = [p.tw[0] + sw * .15, p.tw[1] - sw * .2]; return o;
   }
   solve(p) {
+    this.shown = p;
     const B = this.B, k = 1 / this.k, br = Math.sin(this.t * 1.9), qh = eul(-p.ln[0] * .35, p.tw[0], p.ln[1] * .5), qs = eul(-p.ln[0] * .4, (p.tw[1] - p.tw[0]) * .45, p.ln[1] * .4), qc = eul(-p.ln[0] * .35 + br * .008, (p.tw[1] - p.tw[0]) * .55, p.ln[1] * .3);
     B.hips.position.set(p.hip[0] * k, this.hipY + p.hip[1] * k, p.hip[2] * k); B.hips.quaternion.copy(qh); B.spine.quaternion.copy(qs); B.chest.quaternion.copy(qc);
     const q1 = qh.clone().multiply(qs), qC = q1.clone().multiply(qc), pS = B.spine.position.clone().applyQuaternion(qh).add(B.hips.position), pC = B.chest.position.clone().applyQuaternion(q1).add(pS);

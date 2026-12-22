@@ -5,7 +5,7 @@ import { unlock, sfx } from './audio.js';
 import { fresh } from './fresh.js';
 
 const $ = id => document.getElementById(id), app = $('app'), M = new Motion(), W = new Swing(), S = new Stroke();
-const store = { get pid() { try { return localStorage.cqPid ||= Math.random().toString(36).slice(2) + Date.now().toString(36); } catch { return this.tmp ||= Math.random().toString(36).slice(2); } }, get avatar() { try { return localStorage.cqAvatar; } catch {} }, get little() { try { return localStorage.cqLittle === '1'; } catch { return false; } }, set little(v) { try { localStorage.cqLittle = v ? '1' : '0'; } catch {} }, set avatar(v) { try { localStorage.cqAvatar = v; } catch {} } };
+const store = { get pid() { try { return localStorage.cqPid ||= Math.random().toString(36).slice(2) + Date.now().toString(36); } catch { return this.tmp ||= Math.random().toString(36).slice(2); } }, get avatar() { try { return localStorage.cqAvatar; } catch {} }, get little() { try { return localStorage.cqLittle === '1'; } catch { return false; } }, get lefty() { try { return localStorage.cqLefty === '1'; } catch { return false; } }, set lefty(v) { try { localStorage.cqLefty = v ? '1' : '0'; } catch {} }, set little(v) { try { localStorage.cqLittle = v ? '1' : '0'; } catch {} }, set avatar(v) { try { localStorage.cqAvatar = v; } catch {} } };
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const ic = t => el('span', { className: 'ic', textContent: t });
 let drag = { a: 0, w: 0 }, slides = {}, power = 0, net, ui = {}, key = '', fire = false, touch = { x: 0, y: 0, e: 0 }, lastAuto = 0, menu = false;
@@ -24,7 +24,7 @@ async function start(code) {
   unlock(); await askMotion(); keepAwake(); setTimeout(() => M.facing(), 400);
   document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
   overlay('Connecting to the TV…'); let tries = 0;
-  net = joinRoom(code, () => ({ pid: store.pid, avatar: store.avatar, little: store.little }), {
+  net = joinRoom(code, () => ({ pid: store.pid, avatar: store.avatar, little: store.little, lefty: store.lefty }), {
     open() { tries = 0; key = ''; overlay(null); },
     lost(why) { tries++; overlay(why === 'peer-unavailable' ? `Can't find room ${code}. Is the TV on the join screen?` : 'Reconnecting to the TV…', tries > 1); },
     message(m) { if (m.t === 'ui') { ui = m.ui; if (S.on && ui.pad?.mode !== 'hold') S.drop(); render(); } else if (m.t === 'fx') feel(m.v); else if (m.t === 'center') { M.recenter(); touch = { x: 0, y: 0, e: 0 }; } },
@@ -97,7 +97,7 @@ function render() {
     pad.onpointerup = pad.onpointercancel = e => { held.delete(e.pointerId); if (!held.size) { fire = false; pad.classList.remove('down'); } };
     app.replaceChildren(top('', true), pad);
   }
-  else if (ui.s === 'setup') app.replaceChildren(top(`${ui.icon} ${ui.name}`), el('div', { className: 'scroll' }, ...ui.groups.flatMap(g => [el('h2', { textContent: g.label }), el('div', { className: 'row' }, ...g.opts.map(([id, icon, name, img]) => el('button', { className: 'opt' + (g.on === id ? ' on' : ''), onclick: () => act(g.a, id) }, img ? el('img', { src: img, alt: '' }) : el('i', { textContent: icon }), img ? `${icon} ${name}` : name)))])), el('button', { className: 'big', textContent: 'Start!', onclick: () => act('go') }), el('button', { className: 'quiet', textContent: 'Pick a different adventure', onclick: () => act('back') }));
+  else if (ui.s === 'setup') app.replaceChildren(top(`${ui.icon} ${ui.name}`), el('div', { className: 'scroll' }, ...ui.groups.flatMap(g => [el('h2', { textContent: g.label }), el('div', { className: 'row' }, ...g.opts.map(([id, icon, name, img]) => el('button', { className: 'opt' + (g.on === id ? ' on' : ''), onclick: () => { if (g.a === 'hand') store.lefty = id === 'L'; act(g.a, id); } }, img ? el('img', { src: img, alt: '' }) : el('i', { textContent: icon }), img ? `${icon} ${name}` : name)))])), el('button', { className: 'big', textContent: 'Start!', onclick: () => act('go') }), el('button', { className: 'quiet', textContent: 'Pick a different adventure', onclick: () => act('back') }));
   else if (ui.s === 'results') app.replaceChildren(el('div', { className: 'mid' }, el('div', { style: 'font-size:96px', textContent: ui.icon }), el('h1', { textContent: ui.title }), el('h2', { textContent: ui.sub || `You got ${ui.stars} ⭐` })), ...(ui.sub ? [el('button', { className: 'big', textContent: 'Play again', onclick: () => act('rematch') })] : []), el('button', { className: ui.sub ? 'opt' : 'big', style: ui.sub ? 'width:100%;flex:none' : '', textContent: ui.sub ? 'Play something else' : 'Next adventure!', onclick: () => act('back') }));
   else if (ui.s === 'play' && ui.ctl === 'sport') app.replaceChildren(top(ui.title, true), ...sport());
   else if (ui.s === 'play' && ['steer', 'aim', 'solo'].includes(ui.ctl)) {
