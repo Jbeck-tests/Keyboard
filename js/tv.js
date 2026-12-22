@@ -196,6 +196,7 @@ hostRoom({
 });
 function drawCards() { for (const [box, on] of [['cards', false], ['sports', true]]) $(box).replaceChildren(...Object.entries(MISSIONS).filter(([, m]) => !!m.file === on).map(([id, m]) => { const b = el('button', 'card', el('i', '', m.icon), el('b', '', m.name), el('span', '', m.text || best(id))); b.style.setProperty('--c', m.color); b.onclick = () => choose(id); return b; })); }
 drawCards();
+$('sportsBtn').onclick = () => { const on = $('lobby').classList.toggle('onlysports'); $('sportsBtn').textContent = on ? '◀ All games' : 'Couch Sports'; sfx('pop'); };
 $('begin').onclick = () => { unlock(); document.documentElement.requestFullscreen?.().catch(() => {}); navigator.wakeLock?.request('screen').catch(() => {}); say('Welcome to Couch Quest! Scan the code with your phone to join.'); lobby(); };
 const pace = () => { $('pace').textContent = gentle ? 'Pace: little kids (tap for big kids)' : 'Pace: big kids (tap for little kids)'; };
 $('pace').onclick = () => { gentle = !gentle; try { localStorage.cqPace = gentle ? 'little' : 'big'; } catch {} pace(); }; pace();
