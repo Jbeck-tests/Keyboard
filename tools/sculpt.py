@@ -42,7 +42,22 @@ def ell(p, c, r, rot=None):
     k0 = np.sqrt(((q / r) ** 2).sum(-1)); k1 = np.sqrt(((q / (r * r)) ** 2).sum(-1)); return k0 * (k0 - 1) / np.maximum(k1, 1e-6)
 def smin(a, b, k): h = np.maximum(k - np.abs(a - b), 0) / k; return np.minimum(a, b) - h * h * k * .25
 
+def cut(v, f, phi):
+    """Split triangles along the line where phi is zero, so colours can change on a clean edge."""
+    h = phi(v); L = np.linalg.norm(v[f[:, 0]] - v[f[:, 1]], axis=1).mean(); g = np.sign(np.where(np.abs(h) < L * .06, 0, h)).astype(int); q = g[f]; todo = (q.min(1) < 0) & (q.max(1) > 0); out, V, mid = [], list(v), {}
+    def at(a, b):
+        k = (min(a, b), max(a, b))
+        if k not in mid: t = h[a] / (h[a] - h[b]); mid[k] = len(V); V.append(v[a] + (v[b] - v[a]) * t)
+        return mid[k]
+    for a, b, c in f[todo]:
+        while True:  # turn it until the corner that stands alone comes first
+            if g[a] and g[b] and g[c] and g[b] == g[c]: m, n = at(a, b), at(a, c); out += [(a, m, n), (m, b, c), (m, c, n)]; break
+            if g[a] == 0 and g[b] * g[c] < 0: m = at(b, c); out += [(a, b, m), (a, m, c)]; break
+            a, b, c = b, c, a
+    return np.array(V), np.concatenate([f[~todo], np.array(out, f.dtype).reshape(-1, 3)])
+
 class Sculpt:
+    seams = ()
     def __init__(s, name, cell, tris, paint, wrinkle=None, soft=.25, detail=1.0, rough=.62):
         s.name, s.cell, s.tris, s.paint, s.wrinkle, s.soft, s.detail, s.rough = name, cell, tris, paint, wrinkle, soft, detail, rough
         s.bones, s.parts, s.cuts, s.extra, s.eyes, s.lids = [], [], [], [], [], {}
@@ -116,6 +131,7 @@ class Sculpt:
             g = np.stack(np.meshgrid(ax[0], ax[1], ax[2][z:z + step], indexing='ij'), -1); F[:, :, z:z + step] = s.field(g, (lo + A(0, 0, z * s.cell), s.cell, np.array(g.shape[:3])))
         v, f, _, _ = marching_cubes(F, 0, spacing=(s.cell,) * 3); v = v + lo
         if len(f) > s.tris: v, f = fast_simplification.simplify(v.astype(np.float32), f.astype(np.int32), target_reduction=1 - s.tris / len(f), agg=2); v = v.astype(float)
+        for phi in s.seams: v, f = cut(v, f, phi)
         e = s.cell * .7
         def grad(p, h): return np.stack([s.field(p + A(*np.eye(3)[i]) * h) - s.field(p - A(*np.eye(3)[i]) * h) for i in range(3)], -1)
         G = grad(v, e); N = G / np.maximum(np.linalg.norm(G, axis=1, keepdims=True), 1e-6)
@@ -124,13 +140,19 @@ class Sculpt:
         S = max(.2, s.cell * 9); ao = np.ones(len(v))
         for i, h in enumerate((.15, .4, .9, 1.8)): ao -= np.maximum(h * S - s.field(v + N * h * S), 0) / S * (.34 / (i + 1))
         ao = np.clip(ao, .18, 1)
+        if s.seams:  # every triangle keeps its own colour up to the seam
+            w = f.ravel(); c = v[f].mean(1).repeat(3, 0); see = v[w] + (c - v[w]) * .06; v, N, ao, f = v[w], N[w], ao[w], np.arange(len(w)).reshape(-1, 3)
+        else: see = v
         nb = len(s.bones); D = np.full((len(v), nb), 1e3)
         for b, fn, *_ in s.parts: D[:, b] = np.minimum(D[:, b], fn(v))
         par = [(-1 if b[1] is None else s.idx(b[1])) for b in s.bones]; dom = D.argmin(1); near = np.eye(nb, dtype=bool)
         for i, q in enumerate(par):
             if q >= 0: near[i, q] = near[q, i] = True
         W = np.exp(-(D - D.min(1, keepdims=True)) / s.soft) * near[dom]
-        C = s.paint(v, N, ao, dom, [b[0] for b in s.bones]); zero = np.zeros(len(v)); cc, R, det, fur, glow, aux = [*C, *[zero] * (6 - len(C))]
+        if s.seams: Q = np.full((len(v), nb), 1e3); [np.minimum(Q[:, b], fn(see), out=Q[:, b]) for b, fn, *_ in s.parts]; dom = Q.argmin(1)
+        C = s.paint(see, N, ao, dom, [b[0] for b in s.bones]); zero = np.zeros(len(v)); cc, R, det, fur, glow, aux = [*C, *[zero] * (6 - len(C))]
+        if s.seams:
+            _, one, back = np.unique(np.concatenate([w[:, None], np.round(glow * 255)[:, None], np.round(cc * 90), np.round(R * 20)[:, None]], 1).astype(int), axis=0, return_index=True, return_inverse=True); v, N, cc, ao, R, det, W, fur, glow, aux = [a[one] for a in (v, N, cc, ao, R, det, W, fur, glow, aux)]; f = back.reshape(-1)[f]
         for c, r in s.eyes: q = np.linalg.norm(v - c, axis=1) / r; had = fur > 0; fur = fur * (.12 + .88 * smooth(1.25, 2.4, q)); ao = ao * (.45 + .55 * smooth(1.05, 1.7, q)); cc = cc * (1 - .5 * smooth(2.1, 1.3, q) * had)[:, None]
         out = [(v, N, cc, ao, R, det, W, f)]; FUR, GLOW, AUX = [fur], [glow], [aux]
         for e in s.extra:
@@ -156,6 +178,6 @@ class Sculpt:
 
 MAKE = {}
 def creature(f): MAKE[f.__name__] = f; return f
-import creatures, monsters  # noqa: registers the definitions
+import creatures, monsters, athletes  # noqa: registers the definitions
 if __name__ == '__main__':
     for n in sys.argv[1:] or MAKE: MAKE[n]().bake()

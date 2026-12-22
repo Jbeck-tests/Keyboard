@@ -12,6 +12,8 @@ import { Gfx } from './gfx.js';
 import { loadAll, need } from './assets.js';
 import { Valley, cx, slope } from './valley.js';
 import { Particles } from './kit.js';
+import { CAST, CAST_FILES } from './sports/athlete.js';
+import { best } from './sports/common.js';
 
 const $ = id => document.getElementById(id);
 const COLORS = ['#ff6b57', '#38b6ff', '#6fdc74', '#ffc22e'], AVATARS = ['🦊', '🐼', '🦁', '🐸', '🦄', '🐵', '🐯', '🐙', '🐰', '🐲', '🐱', '🤖'];
@@ -19,7 +21,14 @@ const MISSIONS = {
   space: { cls: Space, name: 'Star Patrol', icon: '🚀', color: '#9db8ff', text: 'One flies, one blasts. Stop Captain Grumble!', roles: [['pilot', '🧑‍🚀', 'Pilot'], ['gunner', '💥', 'Gunner']], hint: 'Pilot tilts the phone to fly. Gunners point theirs at the TV.' },
   dino: { cls: Dino, name: 'Dino Ride', icon: '🦖', color: '#8fe08a', text: 'Hop on a dinosaur and outrun the volcano!', roles: [['driver', '🦖', 'Driver'], ['feeder', '🍉', 'Fruit tosser']], hint: 'Pick your dinosaur on a phone. Get ready to jump and duck for real!' },
   battle: { cls: Battle, name: 'Monster Arena', icon: '⚡', color: '#ffb38a', text: 'Shake, swing and befriend wild monsters!', roles: null, hint: 'Pick your monster on your phone!' },
+  tennis: { file: 'tennis', name: 'Tennis', icon: '🎾', color: '#d7ec5a', hint: 'Swing your phone like a racket. Early pulls the ball across, late pushes it wide.', len: [['1', '1 game'], ['2', 'First to 2'], ['3', 'First to 3']] },
+  bowling: { file: 'bowling', name: 'Bowling', icon: '🎳', color: '#ff9ec0', hint: 'Line it up, hold the pad, swing your arm and let go. Twist your wrist to hook it.', len: [['3', '3 frames'], ['5', '5 frames'], ['10', '10 frames']] },
+  golf: { file: 'golf', name: 'Golf', icon: '⛳', color: '#8fdc9a', hint: 'Grip the pad and swing. Match the mark on the power bar, and keep your wrists straight.', len: [['1', '1 hole'], ['3', '3 holes']] },
+  baseball: { file: 'baseball', name: 'Baseball', icon: '⚾', color: '#ffc68a', hint: 'Bat and pitch with the same swing. Wait for a good one!', len: [['derby', 'Home run derby'], ['1', '1 inning'], ['3', '3 innings']] },
+  boxing: { file: 'boxing', name: 'Boxing', icon: '🥊', color: '#ff9384', hint: 'Punch with the phone. Hold your thumb down to guard, lean to dodge.', len: [['1', '1 round'], ['3', '3 rounds']] },
 };
+const sporty = () => !!MISSIONS[G.pick]?.file, sport = (() => { try { return { level: '1', len: {}, ...JSON.parse(localStorage.cqSport || '{}') }; } catch { return { level: '1', len: {} }; } })(), LEVELS = [['0', 'Friendly'], ['1', 'Pro'], ['2', 'Champion']];
+const lengthOf = id => sport.len[id] || MISSIONS[id].len[id === 'bowling' || id === 'golf' || id === 'tennis' ? 1 : 0][0], saveSport = () => { try { localStorage.cqSport = JSON.stringify(sport); } catch {} }; const castPic = id => `assets/portraits/cast_${id}.webp`;
 const G = { state: 'title', players: [], pick: null, dino: 'trex', mission: null, paused: false, stars: 0, last: null, fresh: [], page: null };
 let gentle = true; try { gentle = localStorage.cqPace !== 'big'; } catch {}
 let album = []; try { album = JSON.parse(localStorage.cqAlbum || '[]'); } catch {}
@@ -63,9 +72,9 @@ function addPlayer(pid, link, want, little = false) {
   if (p) { if (p.link && p.link !== link) p.link.close(); p.link = link; p.away = false; p.seen = performance.now(); p.sent = ''; return p; }
   if (G.players.length >= 4) return null;
   const slot = [0, 1, 2, 3].find(s => !G.players.some(q => q.slot === s)), free = AVATARS.filter(a => !G.players.some(q => q.avatar === a));
-  p = { pid, link, slot, color: COLORS[slot], avatar: free.includes(want) ? want : free[slot % free.length], role: null, little, burst: 0, monster: STARTERS[slot], stars: 0, energy: 0, up: 0, seen: performance.now(), sent: '' };
+  p = { pid, link, slot, color: COLORS[slot], avatar: free.includes(want) ? want : free[slot % free.length], role: null, who: CAST.find((c, i) => i >= slot && !G.players.some(q => q.who === c.id)).id, little, burst: 0, monster: STARTERS[slot], stars: 0, energy: 0, up: 0, seen: performance.now(), sent: '' };
   resetInput(p); G.players.push(p); G.players.sort((a, b) => a.slot - b.slot);
-  if (G.mission) { if (G.mission instanceof Battle) p.waiting = true; else p.role = MISSIONS[G.pick].roles[1][0]; } else if (G.pick) assignRoles();
+  if (G.mission) { if (G.mission instanceof Battle || sporty()) p.waiting = true; else p.role = MISSIONS[G.pick].roles[1][0]; } else if (G.pick) assignRoles();
   sfx('ring'); if (G.state === 'lobby') say(['Player one is ready!', 'Player two is ready!', 'Player three is ready!', 'Player four is ready!'][slot]); return p;
 }
 function resetInput(p) { p.steer = p.climb = p.ax = p.ay = p.energy = 0; p.tax = p.tay = p.tst = p.tcl = 0; p.fire = p.held = false; p.burst = 0; }
@@ -81,7 +90,7 @@ function onMessage(p, m) {
   p.seen = performance.now(); if (p.away) { p.away = false; p.sent = ''; draw(); }
   if (m.t === 'ping') p.link?.send({ t: 'pong' });
   else if (m.t === 'i') { [p.tst, p.tcl, p.tax, p.tay] = [num(m.s), num(m.c), num(m.x), num(m.y)]; p.fire = p.held = !!m.f; p.energy = num(m.e, 0); p.up = num(m.u); }
-  else if (m.t === 'g') { if (p.little) p.burst = .5; if (G.state === 'play' && !G.paused && !p.waiting) G.mission?.gesture(p); }
+  else if (m.t === 'g') { if (p.little) p.burst = .5; if (G.state === 'play' && !G.paused && !p.waiting) G.mission?.gesture(p, { g: ['tap', 'swing', 'hold', 'drop', 'cancel'].includes(m.g) ? m.g : 'tap', ...(m.p != null ? { p: num(m.p, 0, 1.6), w: num(m.w), d: num(m.d), v: num(m.v), ago: num(m.ago, 0, 400) } : { d: num(m.d) }) }); }
   else if (m.t === 'do') act(p, m.a, m.v);
 }
 function act(p, a, v) {
@@ -89,6 +98,9 @@ function act(p, a, v) {
   else if (a === 'little') { p.little = !!v; assignRoles(); sfx('pop'); }
   else if (a === 'mission' && MISSIONS[v] && G.state === 'lobby') choose(v);
   else if (a === 'role') { setRole(p, v); sfx('pop'); }
+  else if (a === 'who' && CAST.some(c => c.id === v) && !G.players.some(q => q !== p && q.who === v)) { p.who = v; sfx('pop'); }
+  else if (a === 'len' && sporty() && MISSIONS[G.pick].len.some(o => o[0] === v)) { sport.len[G.pick] = v; saveSport(); sfx('pop'); }
+  else if (a === 'level' && LEVELS.some(o => o[0] === v)) { sport.level = v; saveSport(); sfx('pop'); }
   else if (a === 'dino' && DINOS[v]) { G.dino = v; sfx('pop'); say(DINOS[v].say); }
   else if (a === 'monster' && DEX[v] && owned(v)) { p.monster = v; sfx('chirp'); say(DEX[v].name + '!'); }
   else if (a === 'book' && G.state === 'lobby') book();
@@ -103,16 +115,16 @@ function act(p, a, v) {
 function uiFor(p) {
   const base = { me: { avatar: p.avatar, color: p.color } };
   if (G.state === 'title') return { ...base, s: 'wait', msg: 'Press "Let\'s go!" on the TV' };
-  const helper = p.little && G.players.some(q => !q.little); // someone bigger is here to run the menus
+  const kid = p.little && !(G.state !== 'lobby' && MISSIONS[G.pick]?.file), helper = kid && G.players.some(q => !q.little); // someone bigger is here to run the menus
   if (helper && G.state !== 'play') return { ...base, s: 'helper', avatars: AVATARS.map(a => [a, G.players.some(q => q !== p && q.avatar === a)]) };
-  if (G.state === 'lobby') return { ...base, little: p.little, s: 'lobby', book: `${found()} of ${ROSTER.length}`, avatars: AVATARS.map(a => [a, G.players.some(q => q !== p && q.avatar === a)]), missions: Object.entries(MISSIONS).map(([id, m]) => ({ id, icon: m.icon, name: m.name, color: m.color })) };
+  if (G.state === 'lobby') return { ...base, little: p.little, s: 'lobby', book: `${found()} of ${ROSTER.length}`, avatars: AVATARS.map(a => [a, G.players.some(q => q !== p && q.avatar === a)]), missions: Object.entries(MISSIONS).map(([id, m]) => ({ id, icon: m.icon, name: m.name, color: m.color, sport: !!m.file })) };
   if (G.state === 'book') return { ...base, s: 'book', count: `${found()} of ${ROSTER.length}`, page: G.page, dex: ROSTER.map(m => owned(m.id) ? [m.id, m.name, portrait(m.id, shiny(m.id))] : [m.id, '', portrait(m.id)]) };
   if (G.state === 'setup') { const M = MISSIONS[G.pick]; return { ...base, s: 'setup', name: M.name, icon: M.icon, groups: [
-    M.roles && { a: 'role', label: 'Your job', on: p.role, opts: M.roles }, G.pick === 'dino' && { a: 'dino', label: 'Our dinosaur', on: G.dino, opts: Object.entries(DINOS).map(([k, d]) => [k, d.icon, d.name]) }, G.pick === 'battle' && { a: 'monster', label: 'Your monster', on: p.monster, opts: ROSTER.filter(m => owned(m.id)).map(m => [m.id, m.shot, m.name, portrait(m.id, shiny(m.id))]) }].filter(Boolean) }; }
-  if (G.state === 'results') return { ...base, s: 'results', icon: G.last.icon, stars: p.stars, title: G.last.title };
-  if (p.waiting) return { ...base, s: 'play', ctl: 'wait', msg: 'You can join the next battle. Cheer them on!' };
+    M.file && { a: 'who', label: 'Who are you?', on: p.who, opts: CAST.filter(c => !G.players.some(q => q !== p && q.who === c.id)).map(c => [c.id, '', c.name, castPic(c.id)]) }, M.file && { a: 'len', label: 'How long?', on: lengthOf(G.pick), opts: M.len.map(([k, n]) => [k, M.icon, n]) }, M.file && G.pick !== 'golf' && { a: 'level', label: 'How good are the computer players?', on: sport.level, opts: LEVELS.map(([k, n], i) => [k, '🙂😎🏆'.match(/./gu)[i], n]) }, M.roles && { a: 'role', label: 'Your job', on: p.role, opts: M.roles }, G.pick === 'dino' && { a: 'dino', label: 'Our dinosaur', on: G.dino, opts: Object.entries(DINOS).map(([k, d]) => [k, d.icon, d.name]) }, G.pick === 'battle' && { a: 'monster', label: 'Your monster', on: p.monster, opts: ROSTER.filter(m => owned(m.id)).map(m => [m.id, m.shot, m.name, portrait(m.id, shiny(m.id))]) }].filter(Boolean) }; }
+  if (G.state === 'results') return { ...base, s: 'results', icon: G.last.icon, stars: p.stars, title: G.last.title, sub: G.last.lines?.get(p) || G.last.sub || '' };
+  if (p.waiting) return { ...base, s: 'play', ctl: 'wait', msg: 'You can join the next game. Cheer them on!' };
   const m = G.mission; let u = m.ui(p), prompt = m.prompt ? { g: m.prompt.g, label: m.prompt.label, icon: m.prompt.icon } : u.prompt;
-  if (p.little && !p.waiting) { const [icon, auto] = { space: ['💥', 'pew'], dino: ['🍉', 'toss'], battle: [p.b?.m.M.shot, ''] }[G.pick]; u = { ctl: 'little', icon, auto, color: u.color }; if (!m.prompt) prompt = null; }
+  if (kid) { const [icon, auto] = { space: ['💥', 'pew'], dino: ['🍉', 'toss'], battle: [p.b?.m.M.shot, ''] }[G.pick] || [MISSIONS[G.pick].icon, '']; u = { ctl: 'little', icon, auto, color: u.color }; if (!m.prompt) prompt = null; }
   if (prompt && m.prompt && m.prompt.g !== 'shake' && m.did?.has(p)) prompt = { g: 'done', label: 'Great!', icon: '✅' };
   return { ...base, s: 'play', swap: !!MISSIONS[G.pick].roles && G.players.filter(q => !q.little).length > 1, ...u, prompt: prompt || null, meter: m.prompt?.frac != null ? +m.prompt.frac.toFixed(2) : u.meter != null ? +u.meter.toFixed(2) : null };
 }
@@ -122,6 +134,7 @@ function sync() { for (const p of G.players) { if (!p.link || p.away) continue; 
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
 function face(p, label) { const i = el('i', '', p.avatar); i.style.background = p.color; return el('div', '', i, label); }
 const pic = (id, label) => { const i = el('img'); i.src = portrait(id, shiny(id)); i.alt = ''; return el('div', 'pic', i, el('b', '', label)); };
+const castFace = id => { const c = CAST.find(c => c.id === id), i = el('img'); i.src = castPic(id); i.alt = ''; return el('div', 'pic', i, el('b', '', c.name)); };
 function drawBook() {
   $('bookCount').textContent = `${found()} of ${ROSTER.length} found`; const P = DEX[G.page], ok = P && owned(P.id);
   $('bookGrid').replaceChildren(...ROSTER.map(m => { const c = pic(m.id, owned(m.id) ? m.name : '???'); c.className = `pic mon${owned(m.id) ? '' : ' unknown'}${shiny(m.id) ? ' shiny' : ''}${G.page === m.id ? ' open' : ''}`; c.style.setProperty('--c', TYPES[m.type].color); c.onclick = () => page(m.id); return c; }));
@@ -132,27 +145,28 @@ function page(id) { G.page = id; const m = DEX[id]; sfx('chirp'); say(owned(id) 
 let scoreKey = '';
 function draw() {
   for (const id of ['title', 'lobby', 'setup', 'results', 'book']) $(id).hidden = G.state !== id; $('paused').hidden = !G.paused;
-  const playing = G.state === 'play'; $('scores').hidden = !playing; $('mini').hidden = !playing || !room; $('mini').textContent = 'Join: ' + room;
+  const playing = G.state === 'play'; $('scores').hidden = !playing || sporty(); document.body.classList.toggle('sporty', playing && sporty()); $('mini').hidden = !playing || !room; $('mini').textContent = 'Join: ' + room;
   if (G.state === 'lobby') { $('crew').replaceChildren(...G.players.map(p => face(p, p.link ? 'Ready!' : 'Keyboard')), ...(G.players.length < 4 ? [Object.assign(el('div', 'empty', el('i', '', '📱'), G.players.length ? 'Room for more' : 'Waiting…'))] : [])); $('note').textContent = G.players.length ? 'Pick an adventure on your phone!' : 'No phone handy? Press K to play with a keyboard and mouse.'; }
-  if (G.state === 'setup') { const M = MISSIONS[G.pick]; $('setupTitle').textContent = `${M.icon} ${M.name}`; $('setupHint').textContent = M.hint; $('setupCrew').replaceChildren(...G.players.map(p => M.roles ? face(p, p.little ? 'Little helper' : M.roles.find(r => r[0] === p.role)?.[2] || '') : face(p, pic(p.monster, DEX[p.monster].name))), ...(G.pick === 'dino' ? [(() => { const i = el('i', '', DINOS[G.dino].icon); i.style.background = '#fff6df'; return el('div', '', i, 'Riding: ' + DINOS[G.dino].name); })()] : [])); }
-  if (G.state === 'results') { $('resTitle').textContent = G.last.title; $('resStars').textContent = `${G.last.stars} team stars ⭐`; $('resCrew').replaceChildren(...G.players.map(p => face(p, p.stars + ' ⭐'))); $('resAlbum').replaceChildren(...G.fresh.map(id => pic(id, DEX[id].name)), ...(G.fresh.length ? [el('div', 'count', `${found()} of ${ROSTER.length} monsters found`)] : [])); }
+  if (G.state === 'setup') { const M = MISSIONS[G.pick]; $('setupTitle').textContent = `${M.icon} ${M.name}`; $('setupHint').textContent = M.file ? `${M.hint}\n${M.len.find(o => o[0] === lengthOf(G.pick))[1]}${G.pick === 'golf' ? '' : ' · Computer players: ' + LEVELS[sport.level][1]}` : M.hint; $('pace').hidden = !!M.file; $('back').textContent = M.file ? 'Pick a different game' : 'Pick a different adventure'; $('setupCrew').replaceChildren(...G.players.map(p => M.roles ? face(p, p.little ? 'Little helper' : M.roles.find(r => r[0] === p.role)?.[2] || '') : M.file ? face(p, castFace(p.who)) : face(p, pic(p.monster, DEX[p.monster].name))), ...(G.pick === 'dino' ? [(() => { const i = el('i', '', DINOS[G.dino].icon); i.style.background = '#fff6df'; return el('div', '', i, 'Riding: ' + DINOS[G.dino].name); })()] : [])); }
+  if (G.state === 'results') { $('resTitle').textContent = G.last.title; $('resStars').textContent = G.last.lines ? G.last.sub : `${G.last.stars} team stars ⭐`; $('again').textContent = G.last.lines ? 'Play something else' : 'Next adventure!'; $('resCrew').replaceChildren(...G.players.map(p => face(p, G.last.lines?.get(p) || p.stars + ' ⭐'))); $('resAlbum').replaceChildren(...G.fresh.map(id => pic(id, DEX[id].name)), ...(G.fresh.length ? [el('div', 'count', `${found()} of ${ROSTER.length} monsters found`)] : [])); }
   if (G.state === 'book') drawBook(); $('bookBtn').textContent = `📖 Monster Book · ${found()} of ${ROSTER.length}`; }
 function drawScores() { const k = G.players.map(p => p.avatar + p.stars + p.away).join(); if (k === scoreKey) return; scoreKey = k; $('scores').replaceChildren(...G.players.map(p => { const i = el('i', '', p.avatar); i.style.background = p.color; return el('div', p.away ? 'away' : '', i, String(p.stars) + ' ⭐'); })); }
 function endMission() { if (G.mission) { G.mission.dispose(); G.mission = null; home?.wake(); } G.paused = false; G.players = G.players.filter(p => !p.away); G.players.forEach(p => { p.waiting = false; p.rider = null; }); }
-function lobby() { endMission(); G.state = 'lobby'; G.fresh = []; G.pick = null; music('lobby'); draw(); }
+function lobby() { endMission(); drawCards(); G.state = 'lobby'; G.fresh = []; G.pick = null; music('lobby'); draw(); }
 function choose(id) { G.pick = id; G.state = 'setup'; assignRoles(); const M = MISSIONS[id]; sfx('go'); say(`${M.name}! ${M.hint}`); draw(); }
-let waking = false;
+let waking = false; const lengthOf_ = id => MISSIONS[id].file ? lengthOf(id) : null;
 async function play() {
   if (waking) return; let wild = [];
   if (G.pick === 'battle') { // most monsters arrive in the background; wait for the ones this battle needs
     wild = pickWild(); waking = true; $('go').textContent = 'Waking the monsters…'; const ready = await need([...new Set([...wild.map(w => w.id), ...G.players.map(p => p.monster)])]); waking = false; $('go').textContent = 'Start!'; if (G.state !== 'setup') return;
     wild = wild.filter(w => ready.includes(w.id)); if (!wild.length) wild = STARTERS.slice(0, 3).map(id => ({ id, sparkle: false })); G.players.forEach(p => { if (!ready.includes(p.monster)) p.monster = STARTERS[p.slot]; });
   }
+  if (sporty()) { waking = true; $('go').textContent = 'Setting up…'; try { const id = G.pick, [mod] = await Promise.all([import(`./sports/${MISSIONS[id].file}.js`), need(CAST_FILES)]); await mod.load(); MISSIONS[id].cls = mod.default; } catch (e) { console.error(e); $('setupHint').textContent = 'Could not load this one. Check the internet and press Start again.'; return; } finally { waking = false; $('go').textContent = 'Start!'; } if (G.state !== 'setup') return; }
   endMission(); G.fresh = []; if (!G.players.length) addKeyboard(); G.state = 'play'; G.stars = 0; G.players.forEach(p => { p.stars = 0; resetInput(p); p.link?.send({ t: 'center' }); });
   const M = MISSIONS[G.pick], team = { stars: 0 };
-  G.mission = new M.cls({ gfx, get players() { return G.players.filter(p => !p.away && !p.waiting); }, choice: G.dino, gentle, sfx, say, team, fx: (p, v) => p.link?.send({ t: 'fx', v }), wild, album: befriend, owned, shiny, found,
-    finish: (icon, title) => { G.last = { icon, title, stars: team.stars }; endMission(); G.state = 'results'; music('lobby'); draw(); } });
-  gentleSounds(gentle); music(M.cls.music); resize(); G.mission.start(); draw();
+  G.mission = new M.cls({ gfx, get players() { return G.players.filter(p => !p.away && !p.waiting); }, choice: G.dino, gentle, sfx, say, team, fx: (p, v) => p.link?.send({ t: 'fx', v }), sport: { level: +sport.level, len: lengthOf_(G.pick) }, wild, album: befriend, owned, shiny, found,
+    finish: (icon, title, more = {}) => { G.last = { icon, title, stars: team.stars, ...more }; endMission(); G.state = 'results'; music('lobby'); draw(); } });
+  gentleSounds(gentle && !sporty()); music(M.cls.music); resize(); G.mission.start(); draw();
 }
 
 // --- keyboard + mouse stand-in player --------------------------------------------------------------------------
@@ -163,11 +177,12 @@ addEventListener('keydown', e => {
   if (k === 'k' && G.state !== 'title' && !G.players.includes(kb)) { unlock(); addKeyboard(); }
   if (k === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
   if (k === 'escape' && (G.state === 'play' || G.state === 'book')) lobby();
-  if (kb && G.players.includes(kb) && G.state === 'play') { if (k === ' ') { e.preventDefault(); kb.energy = Math.min(1, kb.energy + .45); G.mission?.gesture(kb); } if ('123'.includes(k)) G.mission?.action(kb, 'move', +k - 1); }
+  if (kb && G.players.includes(kb) && G.state === 'play') { if (k === ' ') { e.preventDefault(); kb.energy = Math.min(1, kb.energy + .45); G.mission?.gesture(kb, { g: 'hold', key: true }); } if ('123'.includes(k)) G.mission?.action(kb, 'move', +k - 1); }
 });
-addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
+const letGo = () => { if (kb && G.state === 'play') G.mission?.gesture(kb, { g: 'drop', key: true }); };
+addEventListener('keyup', e => { keys.delete(e.key.toLowerCase()); if (e.key === ' ' && sporty()) letGo(); }); addEventListener('blur', () => keys.clear());
 addEventListener('pointermove', e => { if (kb) { kb.tax = clamp(e.clientX / innerWidth * 2 - 1, -1, 1); kb.tay = clamp(1 - e.clientY / innerHeight * 2, -1, 1); } });
-addEventListener('pointerdown', () => { if (kb && G.state === 'play') { kb.mouse = true; G.mission?.gesture(kb); } }); addEventListener('pointerup', () => { if (kb) kb.mouse = false; });
+addEventListener('pointerdown', () => { if (kb && G.state === 'play') { kb.mouse = true; G.mission?.gesture(kb, { g: 'hold', key: true }); } }); addEventListener('pointerup', () => { if (kb) { kb.mouse = false; if (sporty()) letGo(); } });
 
 // --- boot -----------------------------------------------------------------------------------------------------------
 let room = '';
@@ -179,7 +194,8 @@ hostRoom({
   closed(link) { const p = G.players.find(p => p.link === link); if (p) removePlayer(p); },
   error(type) { if (!room) { $('code').textContent = '…'; $('note').textContent = `Can't reach the pairing service (${type}). Check the internet connection. Still trying…`; } },
 });
-$('cards').replaceChildren(...Object.entries(MISSIONS).map(([id, m]) => { const b = el('button', 'card', el('i', '', m.icon), el('b', '', m.name), el('span', '', m.text)); b.style.setProperty('--c', m.color); b.onclick = () => choose(id); return b; }));
+function drawCards() { for (const [box, on] of [['cards', false], ['sports', true]]) $(box).replaceChildren(...Object.entries(MISSIONS).filter(([, m]) => !!m.file === on).map(([id, m]) => { const b = el('button', 'card', el('i', '', m.icon), el('b', '', m.name), el('span', '', m.text || best(id))); b.style.setProperty('--c', m.color); b.onclick = () => choose(id); return b; })); }
+drawCards();
 $('begin').onclick = () => { unlock(); document.documentElement.requestFullscreen?.().catch(() => {}); navigator.wakeLock?.request('screen').catch(() => {}); say('Welcome to Couch Quest! Scan the code with your phone to join.'); lobby(); };
 const pace = () => { $('pace').textContent = gentle ? 'Pace: little kids (tap for big kids)' : 'Pace: big kids (tap for little kids)'; };
 $('pace').onclick = () => { gentle = !gentle; try { localStorage.cqPace = gentle ? 'little' : 'big'; } catch {} pace(); }; pace();
@@ -191,8 +207,8 @@ let prev = performance.now(), syncAt = 0;
 function step(dt) {
   if (kb && G.players.includes(kb)) { const ax = (a, b, c, d) => (keys.has(b) || keys.has(d) ? 1 : 0) - (keys.has(a) || keys.has(c) ? 1 : 0); kb.tst = ax('arrowleft', 'arrowright', 'a', 'd'); kb.tcl = ax('arrowdown', 'arrowup', 's', 'w'); kb.fire = !!kb.mouse || keys.has(' '); kb.energy = Math.max(0, kb.energy - dt * 1.2); }
   for (const p of G.players) { p.steer = damp(p.steer, p.tst, 14, dt); p.climb = damp(p.climb, p.tcl, 12, dt); p.ax = damp(p.ax, p.tax, 18, dt); p.ay = damp(p.ay, p.tay, 18, dt); }
-  for (const p of G.players) if (p.little) { if (p.energy > .45) p.burst = Math.max(p.burst, .2); if (p.burst > 0) p.burst -= dt; p.fire = p.held || p.burst > 0; }
-  G.mission.tick(dt * (gentle ? .8 : 1));
+  if (!sporty()) for (const p of G.players) if (p.little) { if (p.energy > .45) p.burst = Math.max(p.burst, .2); if (p.burst > 0) p.burst -= dt; p.fire = p.held || p.burst > 0; }
+  G.mission.tick(dt * (gentle && !sporty() ? .8 : 1));
 }
 function frame(now) {
   const raw = Math.max(0, now - prev) / 1000, dt = Math.min(.05, raw); prev = now;
@@ -210,4 +226,4 @@ function frame(now) {
 addEventListener('resize', resize); resize(); draw(); $('begin').disabled = true;
 loadAll(k => { $('begin').textContent = `Waking the dinosaurs… ${Math.round(k * 100)}%`; }).then(() => new Promise(r => setTimeout(r, 30))).then(() => { home = makeHome(); resize(); $('begin').disabled = false; $('begin').textContent = "Let's go!"; document.body.classList.add('ready'); prev = performance.now(); (async () => { for (const m of ROSTER) await need([m.id]); })(); }).catch(e => { console.error(e); $('begin').textContent = 'Could not load. Check the internet and refresh.'; });
 requestAnimationFrame(frame);
-if (new URLSearchParams(location.search).has('debug')) window.cq = { home: () => home, G, step, renderer, act, keys, addKeyboard, choose, play, lobby, book, page, gfx, render: () => gfx.render(G.mission.scene, G.mission.camera, 1) };
+if (new URLSearchParams(location.search).has('debug')) window.cq = { home: () => home, G, step, renderer, act, keys, addKeyboard, choose, play, lobby, onMessage, sport, book, page, gfx, render: () => gfx.render(G.mission.scene, G.mission.camera, 1) };

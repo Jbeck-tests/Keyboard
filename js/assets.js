@@ -67,6 +67,9 @@ export async function loadAll(progress = () => {}) {
   for (const n of M) if (n.startsWith('tree_')) { const h = {}; for (const p of model[n]) { h[p.name] = p; } const b = new THREE.Box3(); model[n].forEach(p => { p.geometry.computeBoundingBox(); b.union(p.geometry.boundingBox); }); const k = 1 / b.max.y; model[n].forEach(p => p.geometry.scale(k, k, k)); }
     else model[n].forEach(p => unit(p, /fern|shrub|weed|anth|cala/.test(n) ? false : false));
 }
+const packs = new Map();
+/** Extra textures and lights that only some games use. */
+export function extra(names, light) { const get = (k, f) => { if (!packs.has(k)) packs.set(k, f().catch(e => { packs.delete(k); throw e; })); return packs.get(k); }; return Promise.all([...names.flatMap(n => [get(n + '_diff', () => texture(n + '_diff', true)), get(n + '_nor', () => texture(n + '_nor', false))]), ...(light ? [get('~' + light, async () => { const h = await new THREE.HDRLoader().loadAsync(url(`sky/${light}.hdr`)); h.mapping = THREE.EquirectangularReflectionMapping; hdr[light] = { env: h }; })] : [])]); }
 /** Photo sky dome plus the light it casts. */
 export function photoSky(gfx, scene, name, { sun = [0, 1, 0], uv = [.5, .5], tint = '#ffffff', power = 1, intensity = 1, fogHeight = .06, fog = '#c3d3e2' } = {}) {
   // Turn the photo so that its sun sits where the scene's sun is.
@@ -100,12 +103,12 @@ export function lavaMat(scale = .16) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; uniform sampler2D uDetail; uniform float uWind;').replace('#include <emissivemap_fragment>', `{ vec2 u=vP.xz*${scale.toFixed(3)}+vP.y*.13; float a=texture2D(uDetail,u*.5+vec2(uWind*.018,uWind*.006)).a, b=texture2D(uDetail,u*1.3-vec2(uWind*.026,0.)+a*.16).a; float c=(1.-smoothstep(.3,.62,abs(a-.5)*3.2+b*.55)); float hot=c+(1.-smoothstep(.3,.52,b))*.35; totalEmissiveRadiance+=mix(vec3(.55,.025,0.),vec3(1.,.42,.06),clamp(hot,0.,1.))*hot*hot*6.; }`); };
   m.customProgramCacheKey = () => 'lava' + scale; return m;
 }
-export function waterMat() {
+export function waterMat({ foam = .8 } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: '#0d2a2c', roughness: .06, metalness: 0, transparent: true, opacity: .9 });
   m.onBeforeCompile = s => { Object.assign(s.uniforms, { uDetail: { value: detail() }, uWind: wind }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=(modelMatrix*vec4(position,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; uniform sampler2D uDetail; uniform float uWind; float wh(vec2 p){ return texture2D(uDetail,p*.06+vec2(uWind*.03,0.)).a+texture2D(uDetail,p*.15-vec2(uWind*.045,uWind*.02)).a*.5; }')
-      .replace('#include <normal_fragment_maps>', '{ float e=.12,a=wh(vP.xz); vec2 g=vec2(wh(vP.xz+vec2(e,0.))-a,wh(vP.xz+vec2(0.,e))-a)/e; normal=normalize(normal+(viewMatrix*vec4(-g.x,0.,-g.y,0.)).xyz*.55); float fo=smoothstep(.98,1.12,a); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75,.82,.82),fo*.8); }'); };
-  m.customProgramCacheKey = () => 'water'; return m;
+      .replace('#include <normal_fragment_maps>', `{ float e=.12,a=wh(vP.xz); vec2 g=vec2(wh(vP.xz+vec2(e,0.))-a,wh(vP.xz+vec2(0.,e))-a)/e; normal=normalize(normal+(viewMatrix*vec4(-g.x,0.,-g.y,0.)).xyz*.55); float fo=smoothstep(.98,1.12,a); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75,.82,.82),fo*${foam.toFixed(2)}); }`); };
+  m.customProgramCacheKey = () => 'water' + foam; return m;
 }
 export const glass = (color = '#bfe8ff', opacity = .22) => new THREE.MeshPhysicalMaterial({ color, roughness: .03, metalness: 0, clearcoat: 1, clearcoatRoughness: .02, transparent: true, opacity, depthWrite: false, envMapIntensity: 2.5, side: THREE.FrontSide });
 export const hot = (color, k = 5) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), fog: false });

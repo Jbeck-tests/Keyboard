@@ -40,6 +40,8 @@ function roar(pitch = 1, dur = 1.5, vol = 0.5) {
 let soft = false;
 /** Gentle mode: quieter, higher roars and smaller booms for the youngest players. */
 export function gentleSounds(on) { soft = on; }
+/** A crowd: a swell of voices and hundreds of claps. */
+function crowd(dur, vol, shout) { noise(900, 1300, dur, vol * .7, 0, 'bandpass', out, .6, dur * .2); if (shout) { noise(1700, 2300, dur * .8, vol * .4, 0, 'bandpass', out, 1.2, dur * .15); noise(500, 600, dur, vol * .5, 0, 'bandpass', out, .8, dur * .2); } for (let i = 0; i < 34; i++) { const d = Math.random() * dur * .85; noise(1500 + Math.random() * 1600, 1100, .035, vol * (.25 + Math.random() * .5), d, 'bandpass', out, 1.4); } }
 const SFX = {
   pew: () => tone('square', 1100, 180, 0.16, 0.09),
   toss: () => noise(500, 1800, 0.18, 0.14, 0, 'bandpass'),
@@ -63,6 +65,14 @@ const SFX = {
   chirp: () => { tone('sine', 900, 1600, 0.1, 0.2); tone('sine', 1300, 2100, 0.12, 0.2, 0.11); },
   zapbig: () => { for (let i = 0; i < 6; i++) tone('sawtooth', 1500 - i * 150, 90, 0.12, 0.13, i * 0.05); noise(4000, 400, 0.4, 0.3); },
   win: () => [523, 523, 523, 698, 880, 784, 1046].forEach((f, i) => { const at = [0, .13, .26, .4, .56, .72, .88][i]; tone('square', f, f, i === 6 ? 0.9 : 0.16, 0.11, at); tone('triangle', f / 2, f / 2, i === 6 ? 0.9 : 0.16, 0.2, at); }),
+  // sports
+  racket: () => { tone('sine', 420, 190, .09, .5); noise(1500, 500, .05, .35, 0, 'bandpass'); }, smash: () => { tone('sine', 520, 170, .13, .6); noise(2600, 500, .08, .5, 0, 'bandpass'); }, bounce: () => { tone('sine', 230, 110, .07, .3); noise(900, 300, .03, .12); }, net: () => noise(700, 200, .2, .25, 0, 'bandpass'),
+  swish: () => noise(500, 2400, .2, .22, 0, 'bandpass', out, 1.5, .07), swishbig: () => noise(350, 3200, .26, .4, 0, 'bandpass', out, 1.5, .09),
+  roll: () => { noise(190, 260, 2.3, .5, 0, 'lowpass', out, 3, .1); noise(90, 130, 2.3, .5, 0, 'lowpass', out, 4, .1); }, pins: () => { for (let i = 0; i < 16; i++) { const d = i < 5 ? i * .012 : Math.random() ** 1.6 * .8, f = 700 + Math.random() * 900; tone('triangle', f, f * .7, .05 + Math.random() * .05, .3 * (1 - d), d); noise(2600, 900, .04, .35 * (1 - d), d, 'bandpass'); } noise(500, 120, .3, .5); }, pin: () => { tone('triangle', 950, 640, .07, .25); noise(2400, 900, .04, .2, 0, 'bandpass'); }, gutter: () => { noise(260, 90, .7, .5); tone('sine', 90, 45, .3, .4); }, machine: () => { noise(240, 300, 1.4, .16, 0, 'bandpass', out, 2, .2); tone('sawtooth', 62, 70, 1.3, .035); },
+  drive: () => { noise(5200, 1400, .06, .5, 0, 'bandpass'); tone('sine', 1500, 500, .06, .4); noise(400, 2400, .25, .18, 0, 'bandpass'); }, iron: () => { noise(3000, 700, .06, .45, 0, 'bandpass'); tone('sine', 900, 260, .06, .3); noise(500, 150, .12, .3); }, putt: () => { tone('sine', 1250, 900, .04, .3); noise(2200, 1500, .02, .15); }, cup: () => { [0, .07, .13, .17].forEach((d, i) => tone('triangle', 620 - i * 40, 420, .06, .3 - i * .05, d)); }, splash: () => { noise(700, 2600, .5, .45, 0, 'bandpass', out, .8, .02); noise(300, 100, .4, .4); }, sand: () => noise(3500, 1200, .25, .35, 0, 'bandpass'),
+  bat: () => { tone('triangle', 1250, 520, .07, .6); noise(3200, 900, .05, .55, 0, 'bandpass'); tone('sine', 280, 120, .1, .4); }, tip: () => { tone('triangle', 1700, 1100, .04, .3); noise(4000, 2000, .03, .2, 0, 'bandpass'); }, mitt: () => { noise(1100, 200, .09, .55); tone('sine', 170, 80, .08, .4); },
+  punch: () => { noise(900, 130, .11, .7); tone('sine', 150, 48, .15, .7); }, bigpunch: () => { noise(1500, 90, .2, .9); tone('sine', 190, 34, .3, .9); tone('square', 90, 40, .12, .15); }, block: () => { noise(600, 220, .08, .4); tone('sine', 210, 120, .07, .25); }, bell: () => [0, .24, .48].forEach(d => [620, 1240, 1866, 2710].forEach((f, i) => tone('sine', f, f * .995, 1.1 - i * .2, .2 / (i + 1), d))), fall: () => { noise(240, 40, .5, .9); tone('sine', 80, 26, .5, .8); }, beat: () => { tone('sine', 62, 38, .13, .7); tone('sine', 55, 34, .13, .5, .2); },
+  whistle: () => { tone('square', 2100, 2160, .35, .05); tone('sine', 2100, 2160, .35, .1); }, clap: () => crowd(1.6, .16), cheer: () => crowd(2.8, .34, true), aww: () => { for (let i = 0; i < 5; i++) tone('triangle', 330 + i * 22, 190 + i * 12, 1.1, .035, i * .02, out, .15); noise(700, 350, 1.1, .12, 0, 'bandpass', out, 1, .15); }, gasp: () => noise(900, 2000, .5, .12, 0, 'bandpass', out, 1, .2),
   roar: () => soft ? roar(1.7, .9, .2) : roar(1), bigroar: () => soft ? roar(1.4, 1.1, .22) : roar(0.7, 2, 0.6), screech: () => roar(3.4, 1, 0.3), grumble: () => roar(1.5, 0.7, 0.3),
 };
 export function sfx(name) { if (ac?.state === 'running') SFX[name]?.(); }
@@ -72,6 +82,10 @@ const SONGS = {
   lobby: { bpm: 104, roots: [48, 53, 45, 55], chord: [0, 4, 7, 12], lead: 'triangle', bass: 'triangle', drums: 'x...o...x.x.o...' },
   space: { bpm: 128, roots: [45, 41, 48, 43], chord: [0, 7, 12, 15], lead: 'sawtooth', bass: 'sawtooth', drums: 'x...o..xx.x.o...', minor: true },
   dino: { bpm: 116, roots: [43, 43, 46, 41], chord: [0, 7, 10, 12], lead: 'square', bass: 'triangle', drums: 'x..xo.x.x..xo.oo' },
+  sports: { bpm: 112, roots: [48, 57, 53, 55], chord: [0, 4, 7, 11], lead: 'triangle', bass: 'triangle', drums: 'x..xo..x..x.o...', soft: true },
+  alley: { bpm: 122, roots: [46, 43, 48, 41], chord: [0, 4, 7, 9], lead: 'triangle', bass: 'sawtooth', drums: 'x...o..xx...o.x.', soft: true },
+  links: { bpm: 84, roots: [50, 55, 47, 57], chord: [0, 4, 7, 11], lead: 'sine', bass: 'sine', drums: '....o.......o...', soft: true },
+  ring: { bpm: 100, roots: [40, 40, 43, 38], chord: [0, 3, 7, 10], lead: 'sawtooth', bass: 'sawtooth', drums: 'x..x....o..x.x..o', soft: true },
   battle: { bpm: 140, roots: [45, 48, 41, 43], chord: [0, 3, 7, 12], lead: 'square', bass: 'sawtooth', drums: 'x.x.o.x.x.xxo.x.' },
 };
 let song, step = 0, nextAt = 0, ticker;
@@ -89,7 +103,7 @@ export function music(name) {
       if (i % 2 === 0) noise(8000, 8000, 0.03, 0.1, d, 'highpass', musicBus);
       if (i % 4 !== 1) tone(s.bass, hz(root - 12), hz(root - 12), 0.13, 0.22, d, musicBus);
       const phrase = [0, 2, 1, 3, 2, 1, 3, 0][(i / 2 + bar * 3) % 8 | 0];
-      if (i % 2 === 0 && bar % 8 > 1) tone(s.lead, hz(root + 12 + s.chord[phrase]), hz(root + 12 + s.chord[phrase]), 0.16, 0.07, d, musicBus);
+      if (i % 2 === 0 && bar % 8 > 1) tone(s.lead, hz(root + 12 + s.chord[phrase]), hz(root + 12 + s.chord[phrase]), s.soft ? .3 : .16, s.soft ? .045 : .07, d, musicBus);
       nextAt += 60 / s.bpm / 4; step++;
     }
   }, 50);

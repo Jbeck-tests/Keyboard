@@ -21,9 +21,18 @@ h2{font:400 calc(var(--u)*4.6)/1 var(--display);margin:0;-webkit-text-stroke:cal
 .big:focus-visible,.card:focus-visible{outline:calc(var(--u)*.5) solid var(--sun);outline-offset:calc(var(--u)*.4)}
 #title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
 #title .big{margin-top:calc(var(--u)*1.5)}
-#lobby{padding-block:calc(var(--u)*3);display:grid;grid-template-columns:auto 1fr;grid-template-rows:1fr auto;gap:calc(var(--u)*3)}
+#lobby{padding-block:calc(var(--u)*2);display:grid;grid-template-columns:auto 1fr;grid-template-rows:1fr auto auto;gap:calc(var(--u)*2) calc(var(--u)*3)}
+.sports.cards{grid-template-columns:auto 1fr;align-items:center}.sports h2{font-size:calc(var(--u)*3)}#sports{display:grid;grid-template-columns:repeat(5,1fr);gap:calc(var(--u)*1.4)}#cards .card{padding:calc(var(--u)*.9) calc(var(--u)*1.6)}#cards .card i{font-size:calc(var(--u)*4.4)}#cards .card b{font-size:calc(var(--u)*2.6)}#cards .card span{font-size:calc(var(--u)*1.25)}#sports .card{padding:calc(var(--u)*.7) calc(var(--u)*1.1);column-gap:calc(var(--u)*1)}#sports .card i{font-size:calc(var(--u)*4)}#sports .card b{font-size:calc(var(--u)*2.3)}#sports .card span{font-size:calc(var(--u)*1.2)}
+#setupHint{white-space:pre-line}
+#board{position:absolute;left:calc(var(--u)*2);bottom:calc(var(--u)*2);background:#0c1424e0;border-radius:calc(var(--u)*1);padding:calc(var(--u)*.8);font:400 calc(var(--u)*1.9)/1.15 var(--display)}
+#board.top{bottom:auto;top:calc(var(--u)*2)}#board table{border-collapse:collapse}#board td,#board th{padding:calc(var(--u)*.35) calc(var(--u)*.8);text-align:center;font-weight:400;min-width:1.2em}#board .n{text-align:left;white-space:nowrap}#board .n i{display:inline-block;width:.6em;height:.6em;border-radius:50%;margin-right:.5em;vertical-align:.03em}#board .hot{background:var(--sun);color:var(--ink);border-radius:calc(var(--u)*.4)}#board .now .hot{color:var(--ink)}#board .dim{opacity:.55}#board .now td,#board .now{color:var(--sun)}#board small{display:block;font:800 calc(var(--u)*1.25)/1.2 var(--body);opacity:.8}
+#board .hp{width:calc(var(--u)*26);height:calc(var(--u)*1.5);border-radius:9em;background:#ffffff22;overflow:hidden}#board .hp i{display:block;height:100%;border-radius:9em}#board .hp.st{height:calc(var(--u)*.6);margin-top:calc(var(--u)*.4)}
+.sporty #mini{top:auto;bottom:calc(var(--u)*2);left:auto;right:calc(var(--u)*2);opacity:.7}
+.sporty #callout{top:9%}
+#gauge{position:absolute;right:calc(var(--u)*4);bottom:calc(var(--u)*9);width:calc(var(--u)*3.4);height:calc(var(--u)*34);background:#0c1424d0;border-radius:calc(var(--u)*1.7);overflow:hidden}#gauge i{position:absolute;left:0;right:0;bottom:0;height:100%;transform-origin:bottom;background:linear-gradient(0deg,#6fdc74,#ffc22e 70%,#ff6b57);transform:scaleY(0)}#gauge b{position:absolute;left:0;right:0;height:calc(var(--u)*.5);background:#fff}
+#gauge span{position:absolute;left:0;right:0;text-align:center;font:400 calc(var(--u)*1.2)/1 var(--display)}
 #lobby h1{font-size:calc(var(--u)*6)}
-.join{background:var(--cream);color:var(--ink);border-radius:calc(var(--u)*2);padding:calc(var(--u)*2);align-self:start;text-align:center;width:calc(var(--u)*25)}
+.join{background:var(--cream);color:var(--ink);border-radius:calc(var(--u)*2);padding:calc(var(--u)*1.2);align-self:start;text-align:center;width:calc(var(--u)*19)}
 .join svg{width:100%;height:auto;display:block}
 .join p{margin:.4em 0 0;font-size:calc(var(--u)*1.7);line-height:1.2}
 .join b{font:400 calc(var(--u)*5)/1 var(--display);letter-spacing:.12em;margin-right:-.12em}
@@ -75,7 +84,7 @@ h2{font:400 calc(var(--u)*4.6)/1 var(--display);margin:0;-webkit-text-stroke:cal
 #bookGrid{display:grid;grid-template-columns:repeat(8,1fr);gap:calc(var(--u)*.9);flex:1;min-height:0}
 #bookText{margin:0;max-width:none;text-align:center;font:400 calc(var(--u)*2.7)/1.2 var(--display);min-height:1.2em}
 .pic{display:grid;justify-items:center;font:400 calc(var(--u)*1.5)/1.1 var(--display)}.pic img{width:calc(var(--u)*9);height:calc(var(--u)*9);object-fit:contain;display:block}
-.crew .pic img{width:calc(var(--u)*14);height:calc(var(--u)*14)}
+.crew .pic img[src*=cast_]{border-radius:50%}.crew .pic img{width:calc(var(--u)*14);height:calc(var(--u)*14)}
 .center .crew div:has(>.pic){position:relative}.center .crew div:has(>.pic)>i{position:absolute;left:calc(var(--u)*-1);top:0;z-index:1;width:calc(var(--u)*5.5);height:calc(var(--u)*5.5);font-size:calc(var(--u)*3.2)}
 #bookGrid .mon{background:color-mix(in srgb,var(--c) 38%,#16233f);border-radius:calc(var(--u)*1.3);align-content:center;font-size:calc(var(--u)*1.35);transition:transform .2s;cursor:pointer}
 #bookGrid img{width:calc(var(--u)*10);height:calc(var(--u)*10)}
@@ -93,7 +102,7 @@ h2{font:400 calc(var(--u)*4.6)/1 var(--display);margin:0;-webkit-text-stroke:cal
   <div id="flash"></div><div id="pops"></div>
   <div id="mini" hidden></div><div id="scores" hidden></div>
   <div id="goal" hidden><span id="goalIcon"></span><span id="goalText"></span><div class="bar" id="goalBar"><i id="goalFill"></i></div></div>
-  <div id="callout"></div>
+  <div id="board" hidden></div><div id="callout"></div>
   <div id="prompt" class="prompt" hidden><span id="promptIcon"></span><span id="promptText"></span><div class="bar" id="promptBar"><i id="promptFill"></i></div></div>
 
   <section class="screen" id="title">
@@ -106,6 +115,7 @@ h2{font:400 calc(var(--u)*4.6)/1 var(--display);margin:0;-webkit-text-stroke:cal
     <div class="join"><div id="qr"></div><p>Scan with your phone camera<br>Room code</p><b id="code">····</b></div>
     <div><h1>Who's playing?</h1><div class="crew" id="crew"></div><p class="note" id="note"></p><button class="big" id="bookBtn"></button></div>
     <div class="cards" id="cards"></div>
+    <div class="cards sports"><h2>Couch<br>Sports</h2><div id="sports"></div></div>
   </section>
 
   <section class="screen" id="book" hidden><div class="bookTop"><h1>Monster Book</h1><h2 id="bookCount"></h2><button class="big" id="bookBack">Close</button></div><div id="bookGrid"></div><p class="lead" id="bookText"></p></section>

@@ -28,6 +28,7 @@ input{font:400 44px/1 var(--display);width:5em;text-align:center;letter-spacing:
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
 .row .opt{flex-direction:column;text-align:center;font-size:21px;gap:6px;padding:12px}
 .opt img{width:min(26vw,120px);height:min(26vw,120px);object-fit:contain}
+.row:has(img[src*=cast_]){grid-template-columns:repeat(4,1fr);gap:8px}.row .opt:has(img[src*=cast_]){padding:7px 4px;font-size:16px;gap:4px;min-height:0;border-radius:16px}.opt img[src*=cast_]{width:100%;max-width:84px;height:auto;aspect-ratio:1;border-radius:50%}
 .dex{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .dex button{background:var(--panel);border-radius:16px;padding:6px 4px 10px;font:400 15px/1.1 var(--display)}.dex img{width:100%;aspect-ratio:1;object-fit:contain;display:block}.dex .unknown img{filter:brightness(0) opacity(.5)}
 .bookb{background:#7a4fd0;flex:none}
@@ -50,6 +51,12 @@ input{font:400 44px/1 var(--display);width:5em;text-align:center;letter-spacing:
 #prompt small{font:800 16px/1.3 var(--body);opacity:.75}
 .g-shake .ic,.g-roar .ic{animation:s .14s infinite alternate}.g-swing .ic{animation:w .6s infinite}.g-jump .ic,.g-shield .ic{animation:u .4s infinite alternate}.g-duck .ic{animation:u .4s infinite alternate-reverse}
 @keyframes s{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}@keyframes w{50%{transform:translate(20%,-20%) rotate(30deg)}}@keyframes u{to{transform:translateY(-14%)}}
+.say{margin:0;font-size:18px;line-height:1.25;flex:none}
+.slide{display:grid;gap:4px;flex:none}.slide b{font:400 18px/1 var(--display)}
+.track{height:58px;border-radius:18px;background:var(--panel);position:relative;touch-action:none;margin:0;padding:0 26px;background-image:linear-gradient(#fff5,#fff5);background-size:2px 60%;background-repeat:no-repeat;background-position:center;background-clip:border-box}
+.track{box-sizing:border-box}.track i{position:absolute;top:5px;width:48px;height:48px;margin-left:-24px;border-radius:50%;background:var(--sun);box-shadow:0 3px 0 #0005}
+.pills{display:flex;flex-wrap:wrap;gap:8px;flex:none}.pills button{flex:1 1 28%;background:var(--panel);border-radius:16px;padding:14px 8px;font:400 19px/1 var(--display);white-space:nowrap}
+#pad .bar{width:70%;height:18px;border-radius:99px;background:#13203833;overflow:hidden}#pad .bar i{display:block;height:100%;background:var(--ink);transform:scaleX(0);transform-origin:left;border-radius:99px}
 .fill{position:absolute;left:0;right:0;bottom:0;height:100%;transform-origin:bottom;transform:scaleY(0);background:var(--sun);z-index:-1}
 #net{position:absolute;inset:0;background:#0e1a30ee;z-index:5}
 @media (orientation:landscape){#pad .ic{font-size:26vh}#prompt .ic{font-size:36vh}.avs{grid-template-columns:repeat(12,1fr)}}

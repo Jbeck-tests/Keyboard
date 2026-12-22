@@ -173,7 +173,8 @@ export const hud = {
     $('pops').append(el); setTimeout(() => el.remove(), 1100);
   },
   flash(color, a = 0.45) { const el = $('flash'); el.style.background = color; el.animate([{ opacity: a }, { opacity: 0 }], { duration: 450 }); },
-  clear() { $('callout').classList.remove('show'); this.goal('', ''); this.prompt(null); $('pops').replaceChildren(); for (const e of document.querySelectorAll('.cross')) e.remove(); },
+  board(html) { const el = $('board'); el.hidden = !html; if (!html) el.classList.remove('top'); if (el.dataset.k !== html) { el.dataset.k = html; el.innerHTML = html; } },
+  clear() { this.board(''); $('callout').classList.remove('show'); this.goal('', ''); this.prompt(null); $('pops').replaceChildren(); for (const e of document.querySelectorAll('.cross')) e.remove(); },
   cross(p, on, hot) {
     let el = $('cross' + p.slot);
     if (!on) { el?.remove(); return; }

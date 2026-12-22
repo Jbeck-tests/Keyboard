@@ -1,6 +1,6 @@
 # Couch Quest
 
-A living-room adventure for kids. The TV is the window, phones are the controls. Nothing to install.
+Living-room adventures for kids, and a set of sports for the grown-ups. The TV is the window, phones are the controls. Nothing to install.
 
 | Adventure | What the kids do |
 | --- | --- |
@@ -9,6 +9,20 @@ A living-room adventure for kids. The TV is the window, phones are the controls.
 | **Monster Arena** | Pick a monster, shake to charge, swing to attack, lift the phone to shield, then befriend the wild monsters. There are 24 to collect. |
 
 One to four players. Nobody can lose, a narrator reads things aloud, and every motion also works by tapping.
+
+### Couch Sports
+
+Real timing and real misses, with your arm as the racket, ball, club, bat or fist. Pick a character, a match length and how good the computer is. One player faces the computer; more play each other.
+
+| Sport | How it plays |
+| --- | --- |
+| **Tennis** | Swing as the ring closes. Early pulls the ball across, late pushes it wide, a wrist roll adds spin. Doubles with 3–4. |
+| **Bowling** | Set your stance and aim, hold the pad, swing and let go. Twist as you release to hook. The pins are real physics. |
+| **Golf** | Three holes with wind, bunkers, water and sloping greens. Hold and swing to match the white mark on the gauge. |
+| **Baseball** | Bat by timing, pitch by picking a throw and a spot. 1 or 3 innings, or a home run derby. |
+| **Boxing** | Jab, cross, hook and uppercut from how you punch. Hold your thumb to guard, tilt to dodge, counter when they miss. |
+
+Best scores are saved in the TV's browser. *Little helper* phones get the normal controls here.
 
 ## Playing
 
@@ -50,6 +64,7 @@ Devices connect directly over WebRTC. The free public PeerJS broker introduces t
 | `js/valley.js`, `js/cosmos.js` | The prehistoric valley; space and planets |
 | `js/kit.js` | Particles, HUD and the `Mission` base class |
 | `js/space.js`, `js/dino.js`, `js/battle.js` | The adventures |
+| `js/sports/` | The five sports, their athletes, moves and rules |
 | `js/monsters.js` | The 24 monsters: names, elements, moves and how they come alive |
 | `js/models.js`, `js/audio.js` | Dinosaurs and ships; synthesised sound, music and voice |
 
@@ -57,7 +72,7 @@ To add an adventure, extend `Mission`, write its story as a `*script()` generato
 
 Tests: `npm test`. Local run: `npm start`, then add `?debug` to expose `window.cq`.
 
-The creatures are sculpted by code. Edit `tools/creatures.py` (dinosaurs) or `tools/monsters.py`, then run `python3 sculpt.py trex` inside `tools/` (needs `numpy scipy scikit-image fast-simplification`).
+The creatures are sculpted by code. Edit `tools/creatures.py` (dinosaurs), `tools/athletes.py` (people) or `tools/monsters.py`, then run `python3 sculpt.py trex` inside `tools/` (needs `numpy scipy scikit-image fast-simplification`).
 
 To add a monster, sculpt it, add a line to `ROSTER` in `js/monsters.js`, and draw its book pictures with `tools/portraits.html`.
 
@@ -66,4 +81,4 @@ To add a monster, sculpt it, add a line to `ROSTER` in `js/monsters.js`, and dra
 - Scanned rocks, plants, logs, fruit, ground textures and skies: [Poly Haven](https://polyhaven.com), CC0.
 - Trees generated with [ez-tree](https://github.com/dgreenheck/ez-tree) (MIT), using its leaf textures.
 - Earth images from [three-globe](https://github.com/vasturiano/three-globe) (MIT).
-- three.js, PeerJS and fonts: licences in `vendor/`.
+- three.js, PeerJS, cannon-es (pin physics) and fonts: licences in `vendor/`.
