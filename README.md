@@ -24,6 +24,10 @@ No phone? Press `K` in the lobby: arrows steer, mouse aims and fires, space does
 The default pace is *little kids*: slower, softer roars, fewer hazards, bigger catch zones. Change it on the start screen.
 On a toddler's phone turn on **little helper** in the lobby. The whole screen becomes one button, aiming is automatic, it can't get knocked out, and it can't start, stop or quit the game. Menus on every phone need a one second hold.
 
+### Graphics
+
+The first load is about 23 MB, then the browser caches it. Quality drops by itself if the computer can't keep up, or pick a level with the **Graphics** button on the start screen (`?q=0` to `?q=3` also works).
+
 ## How it works
 
 Plain HTML and JavaScript with no build step. `js/tv.js` runs the game and decides what each phone shows; `js/phone.js` just draws that and streams tilt, aim and shake.
@@ -33,10 +37,23 @@ Devices connect directly over WebRTC. The free public PeerJS broker introduces t
 | --- | --- |
 | `js/motion.js` | Sensor readings → steering, aim, shake, swing |
 | `js/net.js` | Pairing and reconnecting |
-| `js/kit.js` | Models, particles, HUD and the `Mission` base class |
+| `js/gfx.js` | Renderer, bloom, film colour and automatic quality levels |
+| `js/assets.js` | Loads photo textures and scans; metal, lava, water and leaf materials |
+| `js/creature.js` | Scaly skin, fur and posable skeletons |
+| `js/valley.js`, `js/cosmos.js` | The prehistoric valley; space and planets |
+| `js/kit.js` | Particles, HUD and the `Mission` base class |
 | `js/space.js`, `js/dino.js`, `js/battle.js` | The adventures |
-| `js/models.js`, `js/audio.js` | Characters; synthesised sound, music and voice |
+| `js/models.js`, `js/audio.js` | Creatures and ships; synthesised sound, music and voice |
 
 To add an adventure, extend `Mission`, write its story as a `*script()` generator, and list it in `MISSIONS` in `js/tv.js`.
 
 Tests: `npm test`. Local run: `npm start`, then add `?debug` to expose `window.cq`.
+
+The creatures are sculpted by code. Edit `tools/creatures.py`, then run `python3 sculpt.py trex` inside `tools/` (needs `numpy scipy scikit-image fast-simplification`).
+
+## Credits
+
+- Scanned rocks, plants, logs, fruit, ground textures and skies: [Poly Haven](https://polyhaven.com), CC0.
+- Trees generated with [ez-tree](https://github.com/dgreenheck/ez-tree) (MIT), using its leaf textures.
+- Earth images from [three-globe](https://github.com/vasturiano/three-globe) (MIT).
+- three.js, PeerJS and fonts: licences in `vendor/`.

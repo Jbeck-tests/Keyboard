@@ -1,5 +1,5 @@
 // The TV: lobby, player list, game loop. Phones are thin remotes that draw whatever ui() says.
-import { THREE, V, clamp, damp, dispose, emoji, group, hud, rand, sky, sunlight, build, part, geo } from './kit.js';
+import { THREE, V, clamp, damp, emoji, hud } from './kit.js';
 import { DINOS, MONSTERS, FOES, starship, trex } from './models.js';
 import { hostRoom } from './net.js';
 import { unlock, sfx, music, say, gentleSounds } from './audio.js';
@@ -7,6 +7,10 @@ import qrcode from '../vendor/qrcode.min.js';
 import { Space } from './space.js';
 import { Dino } from './dino.js';
 import { Battle } from './battle.js';
+import { Gfx } from './gfx.js';
+import { loadAll } from './assets.js';
+import { Valley, cx, slope } from './valley.js';
+import { Particles } from './kit.js';
 
 const $ = id => document.getElementById(id);
 const COLORS = ['#ff6b57', '#38b6ff', '#6fdc74', '#ffc22e'], AVATARS = ['🦊', '🐼', '🦁', '🐸', '🦄', '🐵', '🐯', '🐙', '🐰', '🐲', '🐱', '🤖'];
@@ -20,25 +24,27 @@ let gentle = true; try { gentle = localStorage.cqPace !== 'big'; } catch {}
 let album = []; try { album = JSON.parse(localStorage.cqAlbum || '[]'); } catch {}
 
 // --- renderer ----------------------------------------------------------------------------------
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
-let ratio = Math.min(devicePixelRatio, 1.5);
-function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); for (const s of [home, G.mission]) if (s) { s.camera.aspect = innerWidth / innerHeight; s.camera.updateProjectionMatrix(); } }
+const gfx = new Gfx($('view')), renderer = gfx.renderer, QUAL = ['Fastest', 'Fast', 'High', 'Ultra'], qs = new URLSearchParams(location.search);
+let quality = 'auto', wasLevel = 3; try { quality = localStorage.cqGfx || 'auto'; wasLevel = +(localStorage.cqLevel ?? 3); } catch {}
+if (qs.has('q')) quality = qs.get('q');
+gfx.fixed = quality !== 'auto'; gfx.setLevel(clamp(gfx.fixed ? +quality : wasLevel, 0, 3) | 0);
+gfx.onLevel = n => { try { localStorage.cqLevel = n; } catch {} showQuality(); };
+const showQuality = () => { $('gfx').textContent = 'Graphics: ' + (gfx.fixed ? QUAL[gfx.level] : `Auto (${QUAL[gfx.level]})`); };
+function resize() { gfx.size(innerWidth, innerHeight); for (const s of [home, G.mission]) if (s) { s.camera.aspect = innerWidth / innerHeight; s.camera.updateProjectionMatrix(); } }
 
 // --- lobby diorama ---------------------------------------------------------------------------------
-const home = (() => {
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, 1, .1, 1000); sky(scene, '#1d2f7a', '#7d5bc0', '#ffb27a'); scene.fog = new THREE.Fog('#c98a9c', 50, 170); sunlight(scene, { color: '#ffdcb0', intensity: 3, skyColor: '#b7b0ff', ground: '#4b6b3c', dir: [-20, 30, 24], area: 30 });
-  const hill = new THREE.Mesh(geo.sphere(90, 64, 40), new THREE.MeshStandardMaterial({ color: '#57a85a', roughness: 1, flatShading: true })); hill.position.y = -90; hill.receiveShadow = true; scene.add(hill);
-  const spin = group(scene, [0, -90, 0]), kinds = [() => [part(geo.cone(1.8, 5, 6), '#2f8f5a', [0, 3.2, 0]), part(geo.cone(1.3, 3.6, 6), '#3cae6c', [0, 5.2, 0]), part(geo.cyl(.35, .5, 2), '#74482c', [0, .6, 0])], () => [part(geo.ball(1), '#9b8fa6', [0, .3, 0])], () => [0, 1, 2, 3, 4].map(i => part(geo.cone(.4, 1.8, 4), '#7fd45c', [Math.cos(i * 1.25) * .5, .6, Math.sin(i * 1.25) * .5], [Math.sin(i * 1.25) * .8, 0, -Math.cos(i * 1.25) * .8]))].map(f => build(f()));
-  for (let i = 0; i < 230; i++) { let x = rand(-34, 34); if (Math.abs(x) < 4.5) x += 9 * Math.sign(x || 1); const a = rand(6.283), th = x / 90, m = new THREE.Mesh(kinds[i % 3].geometry, kinds[i % 3].material); m.castShadow = true; const dir = V(Math.sin(th), Math.cos(th) * Math.cos(a), Math.cos(th) * Math.sin(a)); m.position.copy(dir).multiplyScalar(89.8); m.quaternion.setFromUnitVectors(V(0, 1, 0), dir); m.scale.setScalar(rand(.7, 1.4)); spin.add(m); }
-  const rex = trex(); scene.add(rex.root); const ship = starship(); scene.add(ship); const riders = []; let t = 0;
-  return { scene, camera, tick(dt) {
-    t += dt; spin.rotation.x += dt * .13; rex.pose(t * .95, 1, Math.max(0, Math.sin(t * .5) - .9) * 10); const lobby = G.state !== 'title';
-    ship.position.set(Math.sin(t * .45) * 14 + 4, 11.5 + Math.sin(t * 1.1) * 1.5, -12 + Math.cos(t * .45) * 8); ship.rotation.set(0, -t * .45 + 1.57 + Math.PI, Math.sin(t * .9) * .3);
-    camera.position.set(-15, 7.5, -17); camera.lookAt(0, lobby ? 5 : 6, 0); camera.translateX(lobby ? -9.5 : -6); if (lobby) { camera.translateZ(5); camera.translateY(2.2); } 
-    G.players.forEach((p, i) => { const k = p.avatar + p.color; if (riders[i]?.k !== k) { if (riders[i]) rex.root.remove(riders[i].s); const s = emoji(p.avatar, 1.9, p.color); s.position.set(...rex.seat[i]); rex.root.add(s); riders[i] = { k, s }; } }); while (riders.length > G.players.length) rex.root.remove(riders.pop().s);
+let home = null;
+function makeHome() {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, .1, 1200); scene.add(camera);
+  const land = new Valley(gfx, scene, { sun: [-46, 34, -20] }), fx = new Particles(scene), rex = trex(); scene.add(rex.root); const ship = starship(); ship.scale.setScalar(.8); ship.traverse(o => o.castShadow = false); scene.add(ship); const riders = [], look = gfx.lookNow; let t = 0, z = 0, step = 0;
+  return { scene, camera, wake() { gfx.look(look); }, tick(dt) {
+    t += dt; z -= dt * 5.2; const roar = Math.max(0, Math.sin(t * .5) - .9) * 10, lobby = G.state !== 'title', r = rex.root; r.position.set(cx(z), 0, z); r.rotation.y = Math.atan(-slope(z)); rex.pose(t * .62, .8, roar); const st = Math.floor(t * .62 * 9 / Math.PI); if (st !== step) { step = st; fx.dust(r.position.clone().add(V(st % 2 ? 1.3 : -1.3, .3, 0)), 1.5); }
+    const c = r.position; camera.position.set(cx(z - 17) - 7.5, 4.6 + Math.sin(t * .3) * .5, z - 17); camera.lookAt(c.x, lobby ? 5.4 : 5.8, c.z - 1); camera.translateX(lobby ? -5.4 : -4.4); if (lobby) camera.translateZ(3.5);
+    ship.position.set(c.x + Math.sin(t * .4) * 26 + 6, 19 + Math.sin(t * 1.1) * 1.5, z + 26 + Math.cos(t * .4) * 14); ship.rotation.set(0, -t * .4 + Math.PI * 1.5, Math.sin(t * .4 + 1) * -.4);
+    land.update(dt, r.position, fx, 0); fx.update(dt);
+    G.players.forEach((p, i) => { const k = p.avatar + p.color; if (riders[i]?.k !== k) { if (riders[i]) rex.root.remove(riders[i].s); const s = emoji(p.avatar, 1.9, p.color); s.position.set(...rex.seat[i]); s.position.y += .6; rex.root.add(s); riders[i] = { k, s }; } }); while (riders.length > G.players.length) rex.root.remove(riders.pop().s);
   } };
-})();
+}
 
 // --- players ------------------------------------------------------------------------------------------
 function addPlayer(pid, link, want, little = false) {
@@ -110,13 +116,13 @@ function draw() {
   if (G.state === 'results') { $('resTitle').textContent = G.last.title; $('resStars').textContent = `${G.last.stars} team stars ⭐`; $('resCrew').replaceChildren(...G.players.map(p => face(p, p.stars + ' ⭐'))); const pals = FOES.filter(f => album.includes(f.id)); $('resAlbum').textContent = pals.length ? 'Monster friends: ' + pals.map(f => f.icon + ' ' + f.name).join('   ') : ''; }
 }
 function drawScores() { const k = G.players.map(p => p.avatar + p.stars + p.away).join(); if (k === scoreKey) return; scoreKey = k; $('scores').replaceChildren(...G.players.map(p => { const i = el('i', '', p.avatar); i.style.background = p.color; return el('div', p.away ? 'away' : '', i, String(p.stars) + ' ⭐'); })); }
-function endMission() { if (G.mission) { G.mission.dispose(); G.mission = null; } G.paused = false; G.players = G.players.filter(p => !p.away); G.players.forEach(p => { p.waiting = false; p.rider = null; }); }
+function endMission() { if (G.mission) { G.mission.dispose(); G.mission = null; home?.wake(); } G.paused = false; G.players = G.players.filter(p => !p.away); G.players.forEach(p => { p.waiting = false; p.rider = null; }); }
 function lobby() { endMission(); G.state = 'lobby'; G.pick = null; music('lobby'); draw(); }
 function choose(id) { G.pick = id; G.state = 'setup'; assignRoles(); const M = MISSIONS[id]; sfx('go'); say(`${M.name}! ${M.hint}`); draw(); }
 function play() {
   endMission(); if (!G.players.length) addKeyboard(); G.state = 'play'; G.stars = 0; G.players.forEach(p => { p.stars = 0; resetInput(p); p.link?.send({ t: 'center' }); });
   const M = MISSIONS[G.pick], team = { stars: 0 };
-  G.mission = new M.cls({ get players() { return G.players.filter(p => !p.away && !p.waiting); }, choice: G.dino, gentle, sfx, say, team, fx: (p, v) => p.link?.send({ t: 'fx', v }), album: F => { if (!album.includes(F.id)) { album.push(F.id); try { localStorage.cqAlbum = JSON.stringify(album); } catch {} } },
+  G.mission = new M.cls({ gfx, get players() { return G.players.filter(p => !p.away && !p.waiting); }, choice: G.dino, gentle, sfx, say, team, fx: (p, v) => p.link?.send({ t: 'fx', v }), album: F => { if (!album.includes(F.id)) { album.push(F.id); try { localStorage.cqAlbum = JSON.stringify(album); } catch {} } },
     finish: (icon, title) => { G.last = { icon, title, stars: team.stars }; endMission(); G.state = 'results'; music('lobby'); draw(); } });
   gentleSounds(gentle); music(M.cls.music); resize(); G.mission.start(); draw();
 }
@@ -149,10 +155,11 @@ $('cards').replaceChildren(...Object.entries(MISSIONS).map(([id, m]) => { const 
 $('begin').onclick = () => { unlock(); document.documentElement.requestFullscreen?.().catch(() => {}); navigator.wakeLock?.request('screen').catch(() => {}); say('Welcome to Couch Quest! Scan the code with your phone to join.'); lobby(); };
 const pace = () => { $('pace').textContent = gentle ? 'Pace: little kids (tap for big kids)' : 'Pace: big kids (tap for little kids)'; };
 $('pace').onclick = () => { gentle = !gentle; try { localStorage.cqPace = gentle ? 'little' : 'big'; } catch {} pace(); }; pace();
+$('gfx').onclick = () => { const o = ['auto', '3', '2', '1', '0'], n = o[(o.indexOf(String(quality)) + 1) % o.length]; quality = n; gfx.fixed = n !== 'auto'; gfx.setLevel(gfx.fixed ? +n : gfx.level); try { localStorage.cqGfx = n; } catch {} showQuality(); }; showQuality();
 $('go').onclick = play; $('back').onclick = $('again').onclick = lobby;
 document.addEventListener('visibilitychange', () => { if (!document.hidden && G.state !== 'title') navigator.wakeLock?.request('screen').catch(() => {}); });
 
-let prev = performance.now(), slow = 0, syncAt = 0;
+let prev = performance.now(), syncAt = 0;
 function step(dt) {
   if (kb && G.players.includes(kb)) { const ax = (a, b, c, d) => (keys.has(b) || keys.has(d) ? 1 : 0) - (keys.has(a) || keys.has(c) ? 1 : 0); kb.tst = ax('arrowleft', 'arrowright', 'a', 'd'); kb.tcl = ax('arrowdown', 'arrowup', 's', 'w'); kb.fire = !!kb.mouse || keys.has(' '); kb.energy = Math.max(0, kb.energy - dt * 1.2); }
   for (const p of G.players) { p.steer = damp(p.steer, p.tst, 14, dt); p.climb = damp(p.climb, p.tcl, 12, dt); p.ax = damp(p.ax, p.tax, 18, dt); p.ay = damp(p.ay, p.tay, 18, dt); }
@@ -160,18 +167,19 @@ function step(dt) {
   G.mission.tick(dt * (gentle ? .8 : 1));
 }
 function frame(now) {
-  const raw = (now - prev) / 1000, dt = Math.min(.05, raw); prev = now;
+  const raw = Math.max(0, now - prev) / 1000, dt = Math.min(.05, raw); prev = now;
   for (const p of G.players) if (p.link && !p.away && now - p.seen > 6000) removePlayer(p);
   if (G.state === 'play' && G.mission) {
     const pause = G.players.length > 0 && G.players.every(p => p.away); if (pause !== G.paused) { G.paused = pause; draw(); }
     if (!G.paused) step(dt); drawScores();
   }
-  if (!G.mission) home.tick(dt);
-  const s = G.mission || home; renderer.render(s.scene, s.camera);
-  // Drop resolution on slow TVs and laptops instead of dropping frames.
-  slow = raw > .028 && raw < .25 ? slow + 1 : Math.max(0, slow - .5); if (slow > 70 && ratio > .55) { ratio = Math.max(.55, ratio * .8); slow = 0; resize(); if (ratio < .8) renderer.shadowMap.enabled = false; }
+  if (!G.mission) home?.tick(dt);
+  const s = G.mission || home; if (s) gfx.render(s.scene, s.camera, now / 1000);
+  if (s) gfx.pace(raw); // drops detail, not frames, on slow TVs and laptops
   if (now > syncAt) { syncAt = now + 90; sync(); }
   requestAnimationFrame(frame);
 }
-addEventListener('resize', resize); resize(); draw(); requestAnimationFrame(frame);
-if (new URLSearchParams(location.search).has('debug')) window.cq = { G, step, renderer, act, keys, addKeyboard, choose, play, lobby, render: () => renderer.render(G.mission.scene, G.mission.camera) };
+addEventListener('resize', resize); resize(); draw(); $('begin').disabled = true;
+loadAll(k => { $('begin').textContent = `Waking the dinosaurs… ${Math.round(k * 100)}%`; }).then(() => new Promise(r => setTimeout(r, 30))).then(() => { home = makeHome(); resize(); $('begin').disabled = false; $('begin').textContent = "Let's go!"; document.body.classList.add('ready'); prev = performance.now(); }).catch(e => { console.error(e); $('begin').textContent = 'Could not load. Check the internet and refresh.'; });
+requestAnimationFrame(frame);
+if (new URLSearchParams(location.search).has('debug')) window.cq = { home: () => home, G, step, renderer, act, keys, addKeyboard, choose, play, lobby, gfx, render: () => gfx.render(G.mission.scene, G.mission.camera, 1) };

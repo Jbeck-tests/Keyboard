@@ -1,5 +1,6 @@
 // Shared building blocks: low-poly model building, particles, projectiles, HUD, mission scripting.
 import * as THREE from '../vendor/three.min.js';
+import { detail } from './creature.js';
 export { THREE };
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -44,7 +45,7 @@ export function build(parts, { mat = vmat, shadow = true } = {}) {
   const mesh = new THREE.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = shadow; return mesh;
 }
 export function group(parent, pos = [0, 0, 0], ...kids) { const g = new THREE.Group(); g.position.set(...pos); if (kids.length) g.add(...kids); parent?.add(g); return g; }
-export function dispose(scene) { scene.traverse(o => { if (!o.isSprite) o.geometry?.dispose(); }); scene.clear(); }
+export function dispose(scene) { scene.userData.env?.dispose(); scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (!o.isSprite && !o.geometry?.userData.keep) o.geometry?.dispose(); if (o.shadow?.map) o.shadow.dispose(); }); scene.clear(); }
 
 // --- textures ----------------------------------------------------------------------------------
 const texCache = new Map();
@@ -86,32 +87,34 @@ export function sunlight(scene, { color = '#fff2d8', intensity = 2.6, skyColor =
   scene.add(l, l.target); return l;
 }
 
-// --- particles ---------------------------------------------------------------------------------
+// --- particles: soft lit smoke and glowing sparks ---------------------------------------------
+const PV = `attribute vec4 aC; attribute vec3 aS; varying vec4 vC; varying vec3 vS; void main(){ vC=aC; vS=aS; vec4 m=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*m; gl_PointSize=clamp(aS.x*projectionMatrix[1][1]*uH/max(-m.z,.1),0.,uH*uMax); if(uMax<.5) vC.a*=smoothstep(1.,16.,-m.z)*.85+.15; }`; // sparks stay small and dim up close, so nothing ever whites out the screen
+const PF = smoke => `uniform sampler2D uD; varying vec4 vC; varying vec3 vS; void main(){ vec2 q=gl_PointCoord-.5; float r=length(q)*2.; if(r>1.) discard; float a=vS.y,co=cos(a),si=sin(a); vec2 u=mat2(co,-si,si,co)*q; vec4 n=texture2D(uD,u*.34+vS.z); vec4 n2=texture2D(uD,u*.9+vS.z*3.);
+  ${smoke ? 'float d=(1.-smoothstep(.2,.95,r+(n.a-.5)*2.+(n2.a-.5)*1.1))*(1.-smoothstep(.75,1.,r)); float li=.62+.5*clamp(-q.y*1.4+(n.a-.45)*1.6,-.6,1.); gl_FragColor=vec4(vC.rgb*li,vC.a*d);' : 'float core=pow(max(1.-r,0.),2.2); if(vS.x>1.4){ float f=n.a*.65+n2.a*.35, d=smoothstep(.0,.55,1.-r+(f-.5)*1.5)*smoothstep(0.,.3,1.-r); vec3 c=mix(vC.rgb*vec3(.32,.16,.12),vC.rgb*1.5,smoothstep(.36,.62,f+core*.12)); float a=d*min(1.,vC.a*1.5); gl_FragColor=vec4(c*a,a*.85); } else gl_FragColor=vec4(vC.rgb*core*vC.a*(1.4+core*4.),0.);'} }`;
 export class Particles {
-  constructor(scene, max = 700) {
-    this.max = max; this.i = 0; this.list = Array.from({ length: max }, () => ({ life: 0 }));
-    this.mesh = new THREE.InstancedMesh(geo.ball(1, 0), new THREE.MeshBasicMaterial({ fog: false }), max);
-    this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.o = new THREE.Object3D(); this.c = new THREE.Color();
-    for (let i = 0; i < max; i++) { this.mesh.setColorAt(i, this.c.set('#fff')); this.o.scale.setScalar(0); this.o.updateMatrix(); this.mesh.setMatrixAt(i, this.o.matrix); }
-    scene.add(this.mesh);
+  constructor(scene, max = 900) {
+    this.sets = ['spark', 'smoke'].map(kind => {
+      const n = kind === 'smoke' ? 260 : max, g = new THREE.BufferGeometry(), a = (k, s) => { const b = new THREE.BufferAttribute(new Float32Array(n * s), s); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b.array; };
+      const set = { kind, n, i: 0, list: Array.from({ length: n }, () => ({ life: 0 })), g, P: a('position', 3), C: a('aC', 4), S: a('aS', 3) }; const smoke = kind === 'smoke';
+      set.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...(smoke ? {} : { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), uniforms: { uD: { value: detail() }, uH: { value: 700 }, uMax: { value: smoke ? .9 : .3 } }, vertexShader: 'uniform float uH,uMax;' + PV, fragmentShader: PF(smoke) });
+      const m = new THREE.Points(g, set.mat); m.frustumCulled = false; m.renderOrder = smoke ? 5 : 6; m.onBeforeRender = (r) => { set.mat.uniforms.uH.value = r.getDrawingBufferSize(SZ).y; }; scene.add(m); return set;
+    });
   }
-  burst(pos, colors, n = 20, { speed = 8, size = 0.3, life = 0.8, gravity = 0, up = 0, drift = [0, 0, 0] } = {}) {
-    colors = [].concat(colors);
-    while (n-- > 0) {
-      const p = this.list[this.i], v = V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(speed * rand(.35, 1));
-      p.p = pos.clone(); p.v = v.add(V(drift[0], drift[1] + up, drift[2])); p.life = p.max = life * rand(.6, 1.2); p.s = size * rand(.5, 1.3); p.g = gravity; p.r = rand(6);
-      this.mesh.setColorAt(this.i, this.c.set(pick(colors))); this.mesh.instanceColor.needsUpdate = true; this.i = (this.i + 1) % this.max;
-    }
+  burst(pos, colors, n = 20, { speed = 8, size = .3, life = .8, gravity = 0, up = 0, drift = [0, 0, 0], kind = 'spark', grow = 0, alpha = 1 } = {}) {
+    colors = [].concat(colors); const S = this.sets[kind === 'smoke' ? 1 : 0], c = new THREE.Color(); size *= kind === 'smoke' ? 1 : 1.7;
+    while (n-- > 0) { const p = S.list[S.i]; S.i = (S.i + 1) % S.n; p.p = pos.clone(); p.v = V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(speed * rand(.35, 1)).add(V(drift[0], drift[1] + up, drift[2])); p.life = p.max = life * rand(.6, 1.2); p.s = size * rand(.5, 1.3); p.g = gravity; p.r = rand(6); p.w = rand(-1, 1); p.o = Math.random(); p.gr = grow || (kind === 'smoke' ? 1.6 : 0); p.a = alpha; c.set(pick(colors)); p.c = [c.r, c.g, c.b]; }
   }
+  /** A believable fireball: flash, rolling flame, smoke and embers. */
+  explode(pos, r = 3, { smoke = true, drift = [0, 0, 0], tint } = {}) {
+    this.burst(pos, tint || ['#ffc477'], 1, { speed: 0, size: r * 1.6, life: .2, drift }); this.burst(pos, tint || ['#ffb14a', '#ff7a1e', '#ff4d0a'], 12, { speed: r * 2.2, size: r * .95, life: .75, drift, grow: .8 }); this.burst(pos, tint || ['#ffd27a', '#ff9a3c'], 26, { speed: r * 6, size: .16 * Math.sqrt(r), life: 1.1, gravity: 2, drift }); if (smoke) this.burst(pos, ['#1d1a19', '#322b28', '#4a4039'], 9, { kind: 'smoke', speed: r * 1.3, size: r * 1.5, life: 1.7, drift, alpha: .75 });
+  }
+  dust(pos, r = 3, colors = ['#a08c70', '#b7a486', '#8d7a61']) { this.burst(pos, colors, 14, { kind: 'smoke', speed: r * 1.6, size: r * 1.1, life: 1.3, up: r * .3, alpha: .5 }); }
   update(dt) {
-    for (let i = 0; i < this.max; i++) {
-      const p = this.list[i]; if (p.life <= 0) continue;
-      p.life -= dt; p.v.y -= p.g * dt; p.p.addScaledVector(p.v, dt); p.r += dt * 6;
-      this.o.position.copy(p.p); this.o.rotation.set(p.r, p.r * .7, 0); this.o.scale.setScalar(p.life > 0 ? p.s * Math.min(1, p.life / p.max * 1.6) : 0); this.o.updateMatrix(); this.mesh.setMatrixAt(i, this.o.matrix);
-    }
-    this.mesh.instanceMatrix.needsUpdate = true;
+    for (const S of this.sets) { for (let i = 0; i < S.n; i++) { const p = S.list[i]; if (p.life <= 0) { if (S.C[i * 4 + 3]) { S.C[i * 4 + 3] = 0; S.S[i * 3] = 0; } continue; } p.life -= dt; p.v.y -= p.g * dt; p.v.multiplyScalar(1 - dt * (S.kind === 'smoke' ? .9 : .5)); p.p.addScaledVector(p.v, dt); p.r += p.w * dt; const k = clamp(p.life / p.max), q = i * 3; S.P[q] = p.p.x; S.P[q + 1] = p.p.y; S.P[q + 2] = p.p.z; S.S[q] = p.s * (1 + p.gr * (1 - k)) * (S.kind === 'smoke' || p.gr ? 1 : Math.min(1, k * 2)); S.S[q + 1] = p.r; S.S[q + 2] = p.o; S.C.set(p.c, i * 4); S.C[i * 4 + 3] = p.a * (S.kind === 'smoke' ? Math.min(1, (1 - k) * 8) * k : Math.min(1, k * 1.8)); }
+      for (const k of ['position', 'aC', 'aS']) S.g.attributes[k].needsUpdate = true; }
   }
 }
+const SZ = new THREE.Vector2();
 
 /** Projectiles that always arrive: they home on `to` (a point or a function) over `time` seconds. */
 export class Shots {
@@ -129,7 +132,7 @@ export class Shots {
   }
 }
 const boltGeo = geo.cyl(0.09, 0.09, 5, 6).rotateX(Math.PI / 2);
-export const bolt = color => new THREE.Mesh(boltGeo, new THREE.MeshBasicMaterial({ color, fog: false }));
+export const bolt = color => new THREE.Mesh(boltGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(6), fog: false }));
 
 const tmp = V();
 export function toScreen(camera, pos) { tmp.copy(pos).project(camera); return { x: tmp.x, y: tmp.y, ok: tmp.z < 1 && tmp.z > -1 }; }
@@ -184,7 +187,7 @@ export const hud = {
 export class Mission {
   constructor(ctx) {
     this.ctx = ctx; this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 1200); this.scene.add(this.camera);
-    this.fx = new Particles(this.scene); this.shots = new Shots(this.scene); this.t = 0; this.shake = 0; this.prompt = null; this.wait = 0;
+    this.gfx = ctx.gfx; this.fx = new Particles(this.scene); this.shots = new Shots(this.scene); this.t = 0; this.shake = 0; this.prompt = null; this.wait = 0;
   }
   get players() { return this.ctx.players; }
   start() { this.run = this.script(); }
