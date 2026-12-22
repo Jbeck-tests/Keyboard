@@ -63,7 +63,7 @@ export class Athlete {
     this.t += dt; let p;
     if (this.clip) { const k = this.clip; k.t += dt * k.rate; k.on = k.on.filter(([t, f]) => k.t < t || (f(), false)); p = sample(k.c, Math.min(k.t, k.c.len)); if (k.t - k.at < k.blend) p = mixPose(k.from, p, Math.max(0, k.t - k.at) / k.blend); this.P = p; if (k.t >= k.c.len) { if (this.clip === k) this.clip = null; k.done?.(); } }
     else p = this.P = mixPose(this.P, this.want, 1 - Math.exp(-this.stiff * dt));
-    if (this.speed > .15) p = this.#stride(p, dt); this.solve(p); this.c.blink(this.t); return this;
+    if (this.live) p = this.live(p, dt) || p; if (this.speed > .15) { const { face, faceK, roll } = p; p = Object.assign(this.#stride(p, dt), { face, faceK, roll }); } this.solve(p); this.c.blink(this.t); return this;
   }
   /** Lay a run cycle over a pose. dir is the direction of travel relative to where the body faces. */
   #stride(p, dt) {
@@ -80,9 +80,15 @@ export class Athlete {
     const T = v3.set(...p.tl).normalize().clone(), R = V(...p.R).multiplyScalar(k), L = this.two ? R.clone().addScaledVector(T, -this.two * k) : V(...p.L).multiplyScalar(k);
     for (const s of sides) {
       const w = s === 'R' ? 1 : -1, tool = s === 'R' ? this.held : this.two, pole = V(p.el[0] * w, p.el[1], p.el[2]).applyAxisAngle(UP, p.tw[1]), qf = this.#limb(this.bend[s].arm, pC, qC, s === 'R' ? R : L, pole), h = B['hand' + s];
-      if (tool) { const D0 = h.position.clone().normalize(), fd = D0.clone().applyQuaternion(qf); const q = basis(T, Math.abs(fd.dot(T)) > .985 ? pole : fd).multiply(basis(V(0, 0, -1), D0).invert()); h.quaternion.copy(qf.clone().invert().multiply(q)); } else h.quaternion.identity();
+      if (tool) { const D0 = h.position.clone().normalize(), fd = D0.clone().applyQuaternion(qf); const q = basis(T, Math.abs(fd.dot(T)) > .985 ? pole : fd).multiply(basis(V(0, 0, -1), D0).invert()); h.quaternion.copy(qf.clone().invert().multiply(q)); if (s === 'R' && tool.isObject3D) this.#turn(tool, q, T, p); } else h.quaternion.identity();
       const f = p['f' + s], ft = B['foot' + s], qF = eul(f[4], f[3], 0), qk = this.#limb(this.bend[s].leg, B.hips.position, qh, V(f[0] * k, this.rest.footR.y + f[1] * k, f[2] * k), V(Math.sin(-f[3]) * .9 + w * .08, 0, -1)); ft.quaternion.copy(qk.invert().multiply(qF));
     }
+  }
+  /** Roll the gear inside the fist, so a turned wrist shows without breaking the arm. */
+  #turn(tool, q, T, p) {
+    tool.quaternion.setFromAxisAngle(v1.set(0, 0, 1), -(p.roll || 0)); const k = p.faceK ?? 1;
+    if (p.face && k > .01) { const x = new THREE.Vector3().crossVectors(T, v1.set(...p.face)); if (x.lengthSq() > .01) { x.normalize(); const z = T.clone().negate(), y = new THREE.Vector3().crossVectors(z, x), Z = new THREE.Vector3(0, 0, 1), f = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)).multiply(Q().setFromAxisAngle(Z, this.flat || 0)).premultiply(q.clone().invert());
+      /* a racket has two good sides, so turn it the short way */ if (f.angleTo(tool.quaternion) > Math.PI / 2) f.multiply(Q().setFromAxisAngle(Z, Math.PI)); tool.quaternion.slerp(f, k); } }
   }
   #limb([a, b, c], pp, pq, target, pole) {
     const S = a.position.clone().applyQuaternion(pq).add(pp), l1 = b.position.length(), l2 = c.position.length(), d = target.clone().sub(S), L = clamp(d.length(), Math.abs(l1 - l2) * 1.05, (l1 + l2) * .998); d.normalize();

@@ -19,7 +19,7 @@ export default class Bowling extends Sport {
   static music = 'alley';
   constructor(ctx) {
     super(ctx); if (this.people.length === 1) this.lineup = [...this.people, this.bot('#ffd6e4')]; else this.lineup = this.people; this.cards = this.lineup.map(() => new BowlScore(+this.len)); this.#alley(); this.#physics();
-    this.bowlers = this.lineup.map((q, i) => { const a = this.athlete(q, { shorts: '#2a3044' }); a.root.position.set(1.9 + (i % 2) * .9, .0, 4.9 + (i >> 1) * 1.1); a.root.rotation.y = .5; a.seat = a.root.position.clone(); a.hold(STAND); a.shotX = 0; a.aim = 0; return a; });
+    this.bowlers = this.lineup.map((q, i) => { const a = this.athlete(q, { shorts: '#2a3044' }); a.root.position.set(1.9 + (i % 2) * .9, .0, 4.9 + (i >> 1) * 1.1); a.root.rotation.y = .5; a.seat = a.root.position.clone(); a.hold(STAND); a.shotX = 0; a.aim = 0; this.alive(a, (p, dt) => this.#live(a, p, dt)); return a; });
     this.cam([0, 1.75, 6.4], [0, .5, -8], { cut: true, fov: 42 }); this.state = 'wait'; this.#board();
   }
   #alley() {
@@ -74,7 +74,7 @@ export default class Bowling extends Sport {
   #start(a, s) { const v = lerp(5.4, 10.2, s.p); return { x: a.shotX, z: -.1, y: BR, v, vx: Math.sin(a.aim) * v, vz: -Math.cos(a.aim) * v, w: s.w * (a.per.human ? .95 : 1), roll: 0 }; }
   /** Dots down the lane: the line you have chosen, bending as you turn your wrist. Better players see less of it. */
   #dots(a) {
-    const D = this.dotsM ||= (() => { const m = new THREE.InstancedMesh(new THREE.CircleGeometry(.04, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff36b', transparent: true, opacity: .9, depthWrite: false, fog: false }), 46); m.frustumCulled = false; m.renderOrder = 3; this.scene.add(m); return m; })(), o = new THREE.Object3D(); let n = 0;
+    const D = this.dotsM ||= (() => { const m = new THREE.InstancedMesh(new THREE.CircleGeometry(.055, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff36b', transparent: true, opacity: .9, depthWrite: false, fog: false }), 46); m.frustumCulled = false; m.renderOrder = 3; this.scene.add(m); return m; })(), o = new THREE.Object3D(); let n = 0;
     const put = (x, z) => { o.position.set(x, .006, z); o.scale.setScalar(1 + -z * .05); o.updateMatrix(); if (n < 46) D.setMatrixAt(n++, o.matrix); };
     if (this.path) { for (let i = 0; i < this.path.length; i++) put(...this.path[i]); D.material.color.set('#ff5fb0'); } else { const P = a.per.p, r = this.#start(a, { p: .55, w: this.shot?.w ?? (P?.back != null ? P.twist || 0 : 0) }), far = [HEAD, -13, -8][this.level]; let last = 0; for (let i = 0; i < 1200 && r.z > far && Math.abs(r.x) < HALF; i++) { Bowling.glide(r, 1 / 120); if (last - r.z > .42) { last = r.z; put(r.x, r.z); } } D.material.color.set('#19c8ff'); }
     D.count = n; D.instanceMatrix.needsUpdate = true; D.visible = true;
@@ -85,7 +85,13 @@ export default class Bowling extends Sport {
     yield () => { if (plan) { a.shotX = damp(a.shotX, plan.x, 3, 1 / 60); a.aim = damp(a.aim, plan.aim, 3, 1 / 60); if (this.t - t0 > 1.4 && !a.clip) this.#wind(a); if (this.t - t0 > 2.4) this.shot ||= { p: plan.p, w: plan.w, d: 0 }; } return this.state === 'roll'; };
     this.ctx.sfx('roll'); yield () => this.state === 'crash' || this.bb.done; const t1 = this.t; yield () => this.t - t1 > 2.4 && (this.t - t1 > 4.6 || this.pins.every(p => !p.up || p.b.sleepState === C.Body.SLEEPING || p.b.velocity.length() < .05 && p.b.angularVelocity.length() < .3)); this.state = 'count';
   }
-  #wind(a) { this.back = 0; a.play(ROLL, { blend: .15 }); a.clip.stopAt = .95; this.state = 'swing'; }
+  /** The arm hangs from the shoulder and goes wherever the phone's arm goes. The body steps and bends to match. */
+  #live(a, p, dt) {
+    if (a !== this.who || a.clip?.c !== ROLL || !['swing', 'roll'].includes(this.state) || this.dragged(a, 80)) return null; const d = a.D, phi = Math.atan2(-d[2], -d[1]), t = a.clip.t;
+    a.phi = a.clip.t < .02 || a.phi == null ? phi : damp(a.phi, clamp(phi < -2.4 ? phi + 6.283 : phi, -1.75, 2.7), 34, dt); const q = a.phi, len = .64 - .2 * clamp((q - 1.2) / 1.2), x = lerp(.3, .22, clamp(q / 1.5)) + d[0] * .15, low = p.hip[1] + .02, fwd = p.hip[2] - Math.sin(p.ln[0]) * .5, R = [x, 1.42 + low - (1 - Math.cos(p.ln[0])) * .5 - Math.cos(q) * len, fwd - Math.sin(q) * len];
+    /* the ball leaves from the hand, low and in front */ const near = this.shot ? Math.exp(-(((t - 1.2) / .07) ** 2)) * .8 : 0; return { ...p, R: R.map((v, i) => lerp(v, p.R[i], near)), tl: d };
+  }
+  #wind(a) { this.back = 0; a.from = a.per.p?.vec && [...a.per.p.vec]; a.phi = null; a.tapped = false; a.play(ROLL, { blend: .15 }); a.clip.stopAt = .95; this.state = 'swing'; }
   *#sweep(left) { // the rack lifts what is standing, the bar clears the rest
     this.ctx.sfx('machine'); const up = left || this.pins.map(() => false), t0 = this.t; this.bar.visible = true; const stay = this.pins.map((p, i) => up[i]); this.pins.forEach((p, i) => { if (stay[i]) { p.b.type = C.Body.STATIC; p.from = p.b.position.y; } });
     yield () => { const k = (this.t - t0) / 1.5; this.pins.forEach((p, i) => { if (stay[i]) p.b.position.y = COM + clamp(k * 3) * .55; }); this.bar.position.set(0, lerp(1.2, .17, clamp(k * 3.2)), lerp(-17.75, -19.9, clamp((k - .34) * 1.9))); if (k > .4) this.pins.forEach((p, i) => { if (!stay[i] && p.up && p.b.position.z > this.bar.position.z - .05) { p.b.position.z = this.bar.position.z - .06; } }); return k > 1; };

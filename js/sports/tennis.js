@@ -3,6 +3,7 @@ import { Sport, THREE, V, clamp, lerp, rand, pick, group, hud, extra, Trail, Cue
 import { TennisScore } from './rules.js';
 import { TENNIS, FOREHAND, BACKHAND, TOSS, SERVE, racket } from './moves.js';
 import { mixPose } from './athlete.js';
+const LIVE = { fore: { c: FOREHAND, to: .55 }, back: { c: BACKHAND, to: .55 }, serve: { c: SERVE, to: .45 } };
 
 export const load = () => extra(['leafy_grass', 'red_sand']);
 const LEN = 11.885, SVC = 6.4, NET = .95, R = .045, G = 9.81, v0 = V(), gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;
@@ -14,7 +15,7 @@ export default class Tennis extends Sport {
     super(ctx); const P = this.people, sides = [[], []]; P.forEach((q, i) => sides[P.length === 1 ? 0 : i % 2].push(q));
     if (P.length === 1) sides[1].push(this.bot()); if (P.length === 3) { sides[1].push(this.bot()); }
     this.double = sides[0].length > 1; this.W = this.double ? 5.485 : 4.115; this.score = new TennisScore(+this.len);
-    this.#court(); this.sides = sides.map((s, i) => s.map((per, j) => { const a = this.athlete(per, { tool: racket(per.color), lite: i === 1 && !per.p, shorts: i ? '#23304f' : '#2b3650' }); a.side = i; a.idx = j; a.dir = i ? 1 : -1; a.root.rotation.y = i ? Math.PI : 0; a.at = a.root.position; a.hold(TENNIS); a.ai = AI[this.level]; a.at.set(this.#homeX(a), 0, -a.dir * 12.4); return a; }));
+    this.#court(); this.sides = sides.map((s, i) => s.map((per, j) => { const a = this.athlete(per, { tool: racket(per.color), lite: i === 1 && !per.p, shorts: i ? '#23304f' : '#2b3650' }); a.side = i; a.idx = j; a.dir = i ? 1 : -1; a.root.rotation.y = i ? Math.PI : 0; a.at = a.root.position; a.hold(TENNIS); a.flat = Math.PI / 2; this.alive(a, (p, dt) => this.#live(a, p, dt), { tip: .5 }); a.ai = AI[this.level]; a.at.set(this.#homeX(a), 0, -a.dir * 12.4); return a; }));
     this.ball = ball(R * 1.35, '#d9f13c', { rough: .85, draw: x => { x.strokeStyle = '#f6f9e6'; x.lineWidth = 9; x.beginPath(); for (let i = 0; i <= 512; i += 8) x.lineTo(i, 128 + Math.sin(i / 512 * Math.PI * 4) * 62); x.stroke(); } }); this.scene.add(this.ball); this.trail = new Trail(this.scene, '#eaff7a', .045); this.b = null; this.ring = new THREE.Mesh(new THREE.RingGeometry(.2, .27, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff36b', transparent: true, opacity: 0, depthWrite: false })); this.ring.position.y = .02; this.scene.add(this.ring); this.cue = new Cue(this.scene, .24); this.sides[1].forEach(a => { a.far = true; });
     this.cam([0, 5.1, 21.5], [0, .4, 1], { cut: true, fov: 38 }); this.#board();
   }
@@ -91,8 +92,16 @@ export default class Tennis extends Sport {
     let best = null; for (const a of this.sides[side]) { const speed = this.pace(a); for (const o of opts) { const x = a.dir * o.p.x * -1; /* to the player's own right */ const me = -a.dir * a.at.x, fore = x > me - .15, stance = V(o.p.x + a.dir * (fore ? 1 : -1) * (fore ? .82 : .72), 0, o.p.z - a.dir * .5), d = Math.hypot(stance.x - a.at.x, stance.z - a.at.z), late = d / speed + .3 - o.t, cost = Math.max(0, late) * 30 + Math.abs(o.y - 1) * 1.6 + d * .12 + o.t * .35 + (this.double && Math.sign(o.p.x) !== Math.sign(this.#homeX(a)) ? 1.2 : 0); if (!best || cost < best.cost) best = { cost, a, o, fore, stance, late }; } }
     if (!best) return; const a = best.a; this.plan = { a, at: this.t + best.o.t, p: best.o.p, fore: best.fore, reach: best.late < .1, swung: null }; a.goal = best.stance; a.rush = true; if (!a.per.human) this.plan.ai = { err: gauss() * a.ai.off * (.85 + this.rally * .08 + clamp((b.v.length() - 14) / 20) * .7 + clamp(1 + best.late * 2) * .5), p: rand(...a.ai.pow) };
   }
+  /** The racket is the phone: the same angle, the same roll, all the way through the swing. */
+  #live(a, p, dt) {
+    const c = a.clip?.c, P = this.plan?.a === a ? this.plan : null; if (c && ![FOREHAND, BACKHAND, TOSS, SERVE].includes(c) || this.point != null && !c) return null;
+    if (this.server === a && (this.phase === 'toss' || this.phase === 'strike' && !this.serveAt)) { const k = c ? .85 : 1, d = a.D; return { ...p, tl: p.tl.map((v, i) => lerp(v, d[i], k)), R: p.R.map((v, i) => v + d[i] * .12 + a.H[i] * .4), face: a.F }; }
+    if (c === SERVE) { a.meets = !!this.hitting; return this.follow(a, p, dt, { clip: LIVE.serve, hit: .16, base: TENNIS, swinging: true, stop: this.t < this.serveAt + .02 }); }
+    a.meets = !!P?.swung && !P.swung.miss; if (P && this.t > P.at - .75) a.side1 = P.fore; else if (!(a.hot > 0)) a.side1 = a.D[0] > (a.side1 ? -.25 : .25); /* nothing coming: whichever side the racket is on */
+    return this.follow(a, p, dt, { clip: a.side1 ? LIVE.fore : LIVE.back, hit: .2, base: TENNIS, lift: P ? clamp(P.p.y - 1.05, -.5, .6) : 0, stop: P && !P.done && (P.swung ? !P.swung.miss && this.t < P.swung.at + .02 : P.reach && this.t > P.at - this.window * 1.35 && this.t < P.at + .3), wind: P && P.at - this.t < .75 ? .55 : 0 });
+  }
   input(per, s) {
-    const a = [...this.sides[0], ...this.sides[1]].find(q => q.per === per), P = this.plan; if (!a) return;
+    const a = [...this.sides[0], ...this.sides[1]].find(q => q.per === per), P = this.plan; if (!a) return; if (s.kind === 'swing') a.tapped = !!s.tap;
     if (s.kind === 'start') { // the arm is moving but has not peaked: get the racket going now so it meets the ball
       if (P?.a === a && !P.swung && !P.early && s.at - P.at > -.27) { P.early = true; a.play(P.fore ? FOREHAND : BACKHAND, { rate: 1.5, blend: .06 }); this.ctx.sfx('swish'); } return; }
     if (s.kind !== 'swing') return; if (this.phase === 'toss' && this.server === a) return this.#toss(a);
@@ -121,10 +130,10 @@ export default class Tennis extends Sport {
   update(dt) {
     for (const s of this.sides) for (const a of s) {
       const g = a.goal, d = g ? Math.hypot(g.x - a.at.x, g.z - a.at.z) : 0; let v = 0; if (g && d > .04) { const max = this.pace(a), need = a.rush && this.plan?.a === a ? Math.max(3.2, d / Math.max(.05, this.plan.at - this.t - .16)) : 3.4; v = Math.min(max, need, d * 9); const k = Math.min(1, v * dt / d), mx = (g.x - a.at.x) * k, mz = (g.z - a.at.z) * k; a.at.x += mx; a.at.z += mz; a.dir2 = Math.atan2(-a.dir * (g.x - a.at.x), a.dir * (g.z - a.at.z)); }
-      a.speed += (v - a.speed) * (1 - Math.exp(-dt * 14)); if (v > .3) a.dirNow = a.dir2 ?? 0; const P = this.plan; a.heading = a.dirNow; const near = P?.a === a && P.at - this.t < .75; if (!a.clip && this.server !== a || this.phase === 'rally') { const ready = near ? (P.fore ? FOREHAND : BACKHAND).keys[0][1] : TENNIS; a.hold(a.per.p ? this.mirror(a, ready, { k: near ? .45 : .8 }) : ready, a.per.p ? 18 : 11); }
+      a.speed += (v - a.speed) * (1 - Math.exp(-dt * 14)); if (v > .3) a.dirNow = a.dir2 ?? 0; const P = this.plan; a.heading = a.dirNow; const near = P?.a === a && P.at - this.t < .75; if (!a.clip && this.server !== a || this.phase === 'rally') { const ready = near ? (P.fore ? FOREHAND : BACKHAND).keys[0][1] : TENNIS; a.hold(ready, 11); }
       if (this.b && this.ball.visible) { const l = this.b.p; a.want = { ...a.want, hd: [clamp(Math.atan2(-(l.x - a.at.x) * -a.dir, (l.z - a.at.z) * a.dir), -1.1, 1.1), clamp((l.y - 1.6) * .12, -.4, .5)] }; }
     }
-    if (this.phase === 'strike' && this.tossAt != null) { const k = this.t - this.tossAt - .42, a = this.server; this.ball.visible = k > 0 || true; const y0 = 1.95, vy = 3.95, k2 = k > .5 && a.per.human ? .5 + (k - .5) * .25 : k; if (k < 0) { const L = a.root.localToWorld(V(...a.P.L)); this.ball.position.copy(L).add(V(0, .08, 0)); } else { this.ball.position.set(a.at.x - a.dir * lerp(-.12, .22, clamp(k * 2)), y0 + vy * k2 - 4.6 * k2 * k2, a.at.z + a.dir * .32); if (a.per.human && !this.serveAt) this.cue.show(v0.set(a.at.x - a.dir * .22, y0 + vy * .5 - 1.15, a.at.z + a.dir * .32), this.tossAt + SERVE_AT - this.t, this.window, this.camera, a.far ? 1.5 : 1.1); else this.cue.hide(); } } else if (!this.plan) this.cue.hide();
+    if (this.phase === 'strike' && this.tossAt != null) { const k = this.t - this.tossAt - .42, a = this.server; this.ball.visible = k > 0 || true; const y0 = 1.95, vy = 3.4, k2 = k > .5 && a.per.human ? .5 + (k - .5) * .25 : k; if (k < 0) { const L = a.root.localToWorld(V(...a.P.L)); this.ball.position.copy(L).add(V(0, .08, 0)); } else { this.ball.position.set(a.at.x - a.dir * lerp(-.12, .22, clamp(k * 2)), y0 + vy * k2 - 4.6 * k2 * k2, a.at.z + a.dir * .32); if (a.per.human && !this.serveAt) this.cue.show(v0.set(a.at.x - a.dir * .22, y0 + vy * .5 - 1.15, a.at.z + a.dir * .32), this.tossAt + SERVE_AT - this.t, this.window, this.camera, a.far ? 1.5 : 1.1); else this.cue.hide(); } } else if (!this.plan) this.cue.hide();
     const b = this.b; if (!b) return; const Q = this.plan; if (Q && Q.a.per.human && this.point == null && !Q.done) { if (!Q.swung && this.t - Q.at > this.lag(Q.a.per) + this.window * 1.35 + .12) { Q.done = true; this.timing(Q.a.per, Q.hasty ? -1.35 : 1.35, Q.hasty ? 'Too early' : 'No swing', false); } const late = this.t - Q.at; if (late > -.02 && late < this.lag(Q.a.per) + this.window + .1) dt *= .22; } // the TV is a beat behind the arm, so the ball waits for it
     const steps = Math.max(1, Math.ceil(dt * 240));
     for (let i = 0; i < steps; i++) {

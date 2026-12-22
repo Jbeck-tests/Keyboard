@@ -29,7 +29,7 @@ async function start(code) {
     lost(why) { tries++; overlay(why === 'peer-unavailable' ? `Can't find room ${code}. Is the TV on the join screen?` : 'Reconnecting to the TV…', tries > 1); },
     message(m) { if (m.t === 'ui') { ui = m.ui; if (S.on && ui.pad?.mode !== 'hold') S.drop(); render(); } else if (m.t === 'fx') feel(m.v); else if (m.t === 'center') { M.recenter(); touch = { x: 0, y: 0, e: 0 }; } },
   });
-  setInterval(stream, 25);
+  setInterval(stream, 16);
 }
 function overlay(text, retry) { const n = $('net'); n.hidden = !text; n.replaceChildren(...(text ? [el('div', { style: 'font-size:48px', textContent: '📡' }), el('div', { textContent: text }), ...(retry ? [el('button', { className: 'quiet', textContent: 'Type a different code', onclick: () => location.replace(location.pathname + location.search.replace(/r=\w*/, 'r=')) })] : [])] : [])); }
 async function askMotion() {
@@ -44,7 +44,7 @@ async function askMotion() {
     if (a?.x != null) swing = M.accel(a.x, a.y, a.z, now);
     else if ((a = e.accelerationIncludingGravity)?.x != null) swing = M.accel(Math.max(0, Math.abs(Math.hypot(a.x, a.y, a.z) - 9.8)), 0, 0, now);
     if (ui.s === 'play' && ui.ctl === 'sport') {
-      const b = e.acceleration?.x != null ? e.acceleration : a, q = e.rotationRate, dt = Math.min(.1, Math.max(0, (now - (S.last || now)) / 1000)), grav = e.acceleration?.x == null ? 9.8 : 0, r = W.sample(now, a ? Math.abs(Math.hypot(b.x, b.y, b.z) - grav) : 0, q?.alpha != null ? { x: q.alpha, y: q.beta, z: q.gamma } : null, M.dir); S.last = now; S.turn(q?.beta, dt);
+      const b = e.acceleration?.x != null ? e.acceleration : a, q = e.rotationRate, dt = Math.min(.1, Math.max(0, (now - (S.last || now)) / 1000)), grav = e.acceleration?.x == null ? 9.8 : 0, r = W.sample(now, a ? Math.abs(Math.hypot(b.x, b.y, b.z) - grav) : 0, q?.alpha != null ? { x: q.alpha, y: q.beta, z: q.gamma } : null, M.dir); S.last = now; if (e.acceleration?.x != null) M.shove(e.acceleration, e.accelerationIncludingGravity?.x != null ? e.accelerationIncludingGravity : null, dt); S.turn(q?.beta, dt);
       if (S.on && S.done && !ui.pad?.through && now - S.through > 300) strike();
       if (ui.pad?.mode === 'hold') return; if (W.whip && ui.pad?.mode === 'swing') send({ t: 'g', g: 'start' });
       if (r && ui.pad?.mode !== 'none') { send({ t: 'g', g: 'swing', ...tidy(r) }); buzz(25); }
@@ -59,10 +59,12 @@ const tidy = r => ({ p: r2(r.p), w: r2(r.w), d: r2(r.d), v: r2(r.v), ago: Math.r
 function strike() { const F = ui.pad?.full || 100; if (!S.on) return; S.drop(); fire = false; $('pad')?.classList.remove('down'); const K = ui.pad?.pace; if (S.top < 6 || K && S.pace < 70) return send({ t: 'g', g: 'cancel' }); send({ t: 'g', g: 'drop', p: r2(K ? Math.max(.05, Math.min(1, (S.pace - 90) / K)) : Math.min(1.3, S.top / F)), w: r2(twist()), d: 0, v: 0, ago: 0 }); }
 // A little wobble is only human, so the first few degrees of wrist turn are free.
 const twist = () => { const t = S.roll, a = Math.max(0, Math.abs(t) - 10) / 60; return Math.sign(t) * Math.min(1, a); };
-const r2 = v => Math.round(v * 100) / 100;
+const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
+let beat = 0;
 function stream() {
-  if (ui.s !== 'play') return; touch.e = Math.max(0, touch.e - .025); const L = M.live;
-  send({ t: 'i', s: r2(L ? M.steer : touch.x), c: r2(L ? M.climb : touch.y), x: r2(L ? M.ax : touch.x), y: r2(L ? M.ay : touch.y), f: fire ? 1 : 0, e: r2(Math.max(M.energy, touch.e)), u: r2(M.up), ...(ui.ctl === 'sport' ? { v: L ? M.dir.map(r2) : null, ...(S.on ? { a: r2(Math.max(S.done ? 0 : S.angle / (ui.pad?.full || 100), drag.a)), w: r2(drag.a > S.angle / 100 ? drag.w : twist()) } : {}) } : {}) });
+  // Sports follow the hand, so they get every reading. The rest is happy with fewer.
+  const quick = ui.ctl === 'sport'; if (ui.s !== 'play' || !quick && ++beat % 2) return; touch.e = Math.max(0, touch.e - (quick ? .016 : .025)); const L = M.live;
+  send({ t: 'i', s: r2(L ? M.steer : touch.x), c: r2(L ? M.climb : touch.y), x: r2(L ? M.ax : touch.x), y: r2(L ? M.ay : touch.y), f: fire ? 1 : 0, e: r2(Math.max(M.energy, touch.e)), u: r2(M.up), ...(ui.ctl === 'sport' ? { v: L ? [...M.dir, ...M.screen].map(r3) : null, h: M.push.map(r2), ...(S.on ? { a: r2(Math.max(S.done ? 0 : S.angle / (ui.pad?.full || 100), drag.a)), w: r2(drag.a > S.angle / 100 ? drag.w : twist()) } : {}) } : {}) });
   const pow = $('pow'); if (pow) { power = ui.pad?.mode === 'hold' ? (S.on ? Math.max(S.angle / (ui.pad.full || 100), drag.a) : power * .9) : Math.max(W.speed, power - .012); pow.style.transform = `scaleX(${Math.min(1, power)})`; }
   const dot = $('dot'); if (dot) dot.style.transform = `translateX(${(L ? M.steer : touch.x) * 28}vw)`;
   if (fire && ui.auto && !ui.prompt && performance.now() - lastAuto > (ui.auto === 'pew' ? 170 : 320)) { lastAuto = performance.now(); sfx(ui.auto); buzz(12); }

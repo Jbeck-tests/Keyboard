@@ -2,7 +2,7 @@
 import { THREE, V, clamp, lerp, damp, rand, pick, group, hud, Mission } from '../kit.js';
 import { tex, hdr, photoSky, extra, wind } from '../assets.js';
 import { detail } from '../creature.js';
-import { Athlete, CAST, WHO, CHEER, GROAN, PUMP } from './athlete.js';
+import { Athlete, CAST, WHO, CHEER, GROAN, PUMP, mixPose, sample } from './athlete.js';
 export { THREE, V, clamp, lerp, damp, rand, pick, group, hud, extra, tex, Athlete, CAST, WHO };
 
 // --- records, kept on this TV ---------------------------------------------------------------------------
@@ -80,6 +80,11 @@ export function lamp(m, color, power, from, to = V(), { area = 12, far = 80, map
 export function indoors(m, { intensity = .5, exposure = 1.15, bloom = .4, bg = '#07080d' } = {}) { const e = m.gfx.pmrem.fromEquirectangular(hdr.hall.env); m.scene.userData.env = e; m.scene.environment = e.texture; m.scene.environmentIntensity = intensity; m.scene.background = new THREE.Color(bg); m.gfx.look({ exposure, sat: 1.12, vignette: .4, bloom, tint: '#fffaf4' }); }
 
 // --- the match itself ------------------------------------------------------------------------------------------------------------
+/** Finds the moment of a swing whose racket points most like the phone does, without jumping about. */
+class Follow {
+  constructor(clip, to, n = 72) { this.t = 0; this.to = to; this.c = clip; this.L = Array.from({ length: n + 1 }, (_, i) => { const t = i / n * to, l = sample(clip, t).tl, s = Math.hypot(...l) || 1; return [t, l.map(v => v / s)]; }); }
+  step(d, dt) { let best = this.t, low = 1e9; for (const [t, l] of this.L) { const a = Math.acos(clamp(d[0] * l[0] + d[1] * l[1] + d[2] * l[2], -1, 1)), c = a * a + 5 * (t - this.t) ** 2; if (c < low) { low = c; best = t; } } this.t = damp(this.t, best, 30, dt); const p = sample(this.c, this.t), s = Math.hypot(...p.tl) || 1; p.tl = p.tl.map(v => v / s); return p; }
+}
 let LAG = {}; try { LAG = JSON.parse(localStorage.cqLag || '{}') || {}; } catch {}
 const LEVEL = ['Friendly', 'Pro', 'Champion'], KIT = ['#ff6b57', '#38b6ff', '#5fcf66', '#ffc22e'];
 export class Sport extends Mission {
@@ -95,7 +100,7 @@ export class Sport extends Mission {
   moveCam(dt) { const v = this.view, f = 1 - Math.exp(-v.k * dt); v.pos.lerp(v.p, f); v.look.lerp(v.l, f); this.camera.position.copy(v.pos); this.camera.lookAt(v.look); const fov = lerp(this.camera.fov, v.fov, f); if (Math.abs(fov - this.camera.fov) > .01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); } this.shakeCam(.25); }
   cheer(n = 1, sound = n > .7 ? 'cheer' : 'clap') { this.crowdHeat = Math.max(this.crowdHeat, n); this.ctx.sfx(sound); }
   mood(a, good) { a.play(good ? pick([CHEER, PUMP]) : GROAN, { blend: .25 }); }
-  tick(dt) { if (this.frozen > 0) { this.frozen -= dt; dt *= .06; } super.tick(dt); if (this.over) return; wind.value += dt; this.crowdHeat = Math.max(0, this.crowdHeat - dt * .38); cheering.value = damp(cheering.value, this.crowdHeat, 6, dt); this.power = Math.max(0, this.power - dt * .8); for (const a of this.cast) a.update(dt); this.moveCam(dt); }
+  tick(dt) { if (this.frozen > 0) { this.frozen -= dt; dt *= .06; } super.tick(dt); if (this.over) return; wind.value += dt; this.crowdHeat = Math.max(0, this.crowdHeat - dt * .38); cheering.value = damp(cheering.value, this.crowdHeat, 6, dt); this.power = Math.max(0, this.power - dt * .8); for (const a of this.cast) { a.update(dt); if (a.streak) { if (a.root.visible && a.liveK > .5 && a.swift > 9) a.streak.add(a.tip(a.tipAt), this.camera); else if (a.streak.pts.length) { a.streak.pts.length = Math.max(0, a.streak.pts.length - 2); if (a.streak.pts.length < 3) a.streak.clear(); else { const q = a.streak.pts.shift(); a.streak.add(q, this.camera); } } } } this.moveCam(dt); }
   // Input. A key or an old phone without sensors sends a plain tap, which counts as a decent medium swing.
   gesture(p, m = { g: 'tap' }) {
     const per = this.people.find(q => q.p === p); if (!per) return; const pad = this.ui(p).pad || {};
@@ -135,10 +140,33 @@ export class Sport extends Mission {
   note(per, text, detail, good = true) { const g = document.createElement('div'); g.className = 'timing'; g.style.setProperty('--c', per.color); g.append(Object.assign(document.createElement('b'), { textContent: text, className: good ? 'good' : '' }), Object.assign(document.createElement('p'), { textContent: detail })); document.querySelectorAll('.timing').forEach(o => o.remove()); document.getElementById('stage').append(g); setTimeout(() => g.remove(), 2300); }
   /** Freeze for a blink when something is struck well. */
   hitch(s = .07) { this.frozen = s; }
-  /** Hold the racket or bat the way the phone is held. */
-  mirror(a, base, { hands = [.26, .2, .14], twist = .4, k = 1, yaw = 0 } = {}) {
-    const v = a.per.p?.vec; if (!v) return base; const r = a.root.rotation.y - yaw, c = Math.cos(r), s = Math.sin(r), flip = a.far ? -1 : 1, X = v[0] * flip, Z = -v[2] * flip, d = [X * c - Z * s, v[1], X * s + Z * c];
-    const mix = (x, y) => x + (y - x) * k; return { ...base, tl: base.tl.map((q, i) => mix(q, d[i])), R: [base.R[0] + d[0] * hands[0] * k, base.R[1] + d[1] * hands[1] * k, base.R[2] + d[2] * hands[2] * k], tw: [base.tw[0] - d[0] * twist * .4 * k, base.tw[1] - d[0] * twist * k] };
+  // --- moving with the phone ---
+  /** Read a player's phone into their character's own space: a.D where it points, a.F which way the screen faces, a.H a quick push, a.swift how fast it turns (rad/s). */
+  sense(a, dt, yaw = 0) {
+    const p = a.per.p, v = p?.vec; if (!v) return a.D = null; const r = a.root.rotation.y - yaw, c = Math.cos(r), s = Math.sin(r), f = a.far ? -1 : 1, put = (key, q, k) => { const X = q[0] * f, Z = -q[2] * f, n = [X * c - Z * s, q[1], X * s + Z * c], o = a[key] || n; return a[key] = o.map((w, i) => w + (n[i] - w) * k); }, unit = q => { const l = Math.hypot(...q) || 1; return q.map(w => w / l); };
+    const k = 1 - Math.exp(-dt * 48), was = a.D; a.D = unit(put('D', v, k)); if (p.face) a.F = unit(put('F', p.face, k)); put('H', p.push || [0, 0, 0], k);
+    const turn = was && dt > 0 ? Math.acos(clamp(was[0] * a.D[0] + was[1] * a.D[1] + was[2] * a.D[2], -1, 1)) / dt : 0; a.swift = damp(a.swift || 0, turn, 22, dt); return a.D;
+  }
+  /** Let a player's phone move their character. see(p, dt) gives the pose, or nothing when the ordinary moves should show. tip: how long the gear is, for the streak behind a fast swing. */
+  alive(a, see, { yaw = () => 0, tip = 0 } = {}) {
+    if (!a.per.p) return; if (tip) { a.tipAt = tip; a.streak = new Trail(this.scene, '#ffffff', .022, 9); }
+    a.live = (p, dt) => {
+      const q = this.sense(a, dt, yaw(a)) && !(a.tapped && a.clip) ? see(p, dt) : null; if (!a.clip) a.tapped = false; a.liveK = damp(a.liveK || 0, q ? 1 : 0, q ? 22 : 9, dt); if (q) a.lastLive = q; if (a.liveK < .02 || !a.lastLive) return p;
+      const l = a.lastLive, o = mixPose(p, l, a.liveK); if (q?.hd) o.hd = q.hd; else o.hd = p.hd; o.face = l.face; o.faceK = a.liveK * (l.faceK ?? 1); o.roll = (l.roll || 0) * a.liveK; return o;
+    };
+  }
+  /** Moving a finger instead of the phone? Then the phone has nothing to say. */
+  dragged(a, full) { const v = a.per.p?.vec, o = a.from; if (!v || !o) return false; return this.drawn(a.per) * full > Math.acos(clamp(v[0] * o[0] + v[1] * o[1] + v[2] * o[2], -1, 1)) * 57.3 + 22; }
+  /** A character waiting, with their gear pointing wherever the phone does. */
+  tilt(a, base, { hands = [.26, .2, .14], twist = .4 } = {}) { const d = a.D, h = a.H; return { ...base, tl: d, R: base.R.map((v, i) => v + d[i] * hands[i] + h[i] * .4), tw: [base.tw[0] - d[0] * twist * .4, base.tw[1] - d[0] * twist] }; }
+  /** The whole swing follows the phone. clip: the moves to draw the body from, hit: when in it the ball is met.
+   *  While the arm is moving the body takes whichever moment of the swing fits the phone, and the gear points exactly where the phone does. Just around a real hit it leans towards the ball, so the two meet. */
+  follow(a, p, dt, { clip, hit, base, wind = 0, swinging, stop, lift = 0, ...o }) {
+    if (a.swift > 5 || swinging) a.hot = .42; else a.hot = Math.max(0, (a.hot || 0) - dt); a.busy2 = damp(a.busy2 || 0, a.hot > 0 ? 1 : wind, a.hot > 0 ? 26 : 9, dt);
+    const S = (a.reads ||= new Map()).get(clip) || new Follow(clip.c, clip.to); a.reads.set(clip, S); const L = S.step(a.D, dt), live = { ...L, tl: a.D, R: L.R.map((v, i) => v + (a.D[i] - L.tl[i]) * .12 + a.H[i] * .4) };
+    let out = mixPose(this.tilt(a, base, o), live, a.busy2); const c = a.clip, near = c && c.c === clip.c && a.meets ? Math.exp(-(((c.t - hit) / .07) ** 2)) * .8 : 0; const reach = q => ({ ...q, R: [q.R[0], q.R[1] + lift, q.R[2]] }); if (near > .02) out = mixPose(out, reach(p), near);
+    /* The phone only knows a swing at its fastest, a moment after the ball. Until then the strings stay on the ball, then they let go. */ const over = stop && a.busy2 > .5 && S.t > hit; a.stuck = damp(a.stuck || 0, over ? 1 : 0, over ? 70 : 28, dt); if (a.stuck > .02) out = mixPose(out, reach(sample(clip.c, hit)), a.stuck);
+    out.hd = p.hd; out.face = a.F; out.faceK = (1 - near) * (1 - a.stuck); return out;
   }
   input() {}
   gauge(on, mark = null, live = this.power) { let g = document.getElementById('gauge'); if (!on) return g?.remove(); if (!g) { g = Object.assign(document.createElement('div'), { id: 'gauge', innerHTML: '<i></i><b></b>' }); document.getElementById('stage').append(g); } g.children[0].style.transform = `scaleY(${clamp(live * .88)})`; g.classList.toggle('on', mark != null && Math.abs(live - mark) < .05); g.children[1].hidden = mark == null; if (mark != null) g.children[1].style.bottom = clamp(mark) * 88 + '%'; }

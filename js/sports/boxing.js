@@ -4,14 +4,14 @@ import { BOX, GUARD, PUNCH, HURT, FALL, glove, CHEER } from './moves.js';
 import { STAND } from './athlete.js';
 
 export const load = () => extra(['leafy_grass', 'red_sand'], 'hall');
-const P = { L: { d: 5, at: .16, end: .3, st: 5, name: 'Jab' }, R: { d: 9, at: .2, end: .42, st: 9, name: 'Cross' }, hook: { d: 9.5, at: .21, end: .44, st: 10, name: 'Hook' }, upper: { d: 12, at: .24, end: .5, st: 13, name: 'Uppercut' } };
+const P = { L: { d: 5, at: .16, end: .3, st: 5, name: 'Jab' }, R: { d: 9, at: .2, end: .42, st: 9, name: 'Cross' }, hook: { d: 9.5, at: .21, end: .44, st: 10, name: 'Hook' }, upper: { d: 12, at: .24, end: .5, st: 13, name: 'Uppercut' } }; P.jabR = P.L; P.hookR = P.hook;
 const AI = [{ gap: [1.5, 2.8], tell: .55, react: .2, combo: 1, hit: .75 }, { gap: [.9, 2], tell: .4, react: .42, combo: 2, hit: 1 }, { gap: [.55, 1.3], tell: .29, react: .66, combo: 3, hit: 1.2 }];
 
 export default class Boxing extends Sport {
   static music = 'ring';
   constructor(ctx) {
     super(ctx); this.teams = [[], []]; this.people.forEach((q, i) => this.teams[this.people.length === 1 ? 0 : i % 2].push(q)); if (!this.teams[1].length) this.teams[1].push(this.bot('#4a90ff')); this.solo = this.people.length === 1; this.wonRounds = [0, 0]; this.pts = [0, 0]; this.downs = [0, 0]; this.angle = 0; this.#arena();
-    this.f = this.teams.map((t, i) => t.map(per => { const a = this.athlete(per, { shirt: i ? '#2456b8' : '#b3231f', shorts: i ? '#16336f' : '#7c1512', trim: '#e2d9c0' }); a.give(glove(i ? '#2f6fd8' : '#d02a22'), 'L'); a.give(glove(i ? '#2f6fd8' : '#d02a22'), 'R'); a.held = null; a.side = i; a.hp = 100; a.st = 100; a.lean = 0; a.guard = 0; a.stun = 0; a.busy = 0; a.downs = 0; a.next = 2; a.root.visible = false; return a; }));
+    this.f = this.teams.map((t, i) => t.map(per => { const a = this.athlete(per, { shirt: i ? '#2456b8' : '#b3231f', shorts: i ? '#16336f' : '#7c1512', trim: '#e2d9c0' }); a.give(glove(i ? '#2f6fd8' : '#d02a22'), 'L'); a.give(glove(i ? '#2f6fd8' : '#d02a22'), 'R'); a.held = null; a.side = i; a.hp = 100; a.st = 100; a.lean = 0; a.guard = 0; a.stun = 0; a.busy = 0; a.downs = 0; a.next = 2; a.root.visible = false; this.alive(a, (p, dt) => this.#live(a, p, dt), { yaw: () => a.root.rotation.y }); return a; }));
     this.cue = new Cue(this.scene, .17); this.cam([0, 5, 11], [0, 1.6, 0], { cut: true, fov: 42 }); this.now = [this.f[0][0], this.f[1][0]]; this.#place(); this.clock = 60; this.#board();
   }
   #arena() {
@@ -45,9 +45,14 @@ export default class Boxing extends Sport {
     if (this.solo) wins('boxing', w === 0); yield* this.wrap('🥊', `${nm} ${this.teams[w].length > 1 ? 'win' : 'wins'}!`, ko != null ? `Knockout in round ${this.round}` : 'On points', this.people.map(q => this.teams[w].includes(q) ? 'Champion!' : 'Rematch?'), 'boxing', this.people.map(q => { const i = +this.teams[1].includes(q); return .15 + .6 * this.pts[i] / Math.max(1, this.pts[0] + this.pts[1]) + (i === w ? .25 : 0); }));
   }
 
+  /** The right glove goes where the phone goes. Punches still land on their own clock, so a throw always finishes. */
+  #live(a, p) {
+    const c = a.clip?.c; if (a.down || a.hp <= 0 || c && !Object.values(PUNCH).includes(c)) return null; const g = 1 - a.guard * .8, d = a.D, h = a.H;
+    /* a phone held like a glove points up or at the other boxer: treat halfway between as the ready position */ return { ...p, R: [p.R[0] + (h[0] * 1.3 + d[0] * .16) * g, p.R[1] + (h[1] * 1.3 + (d[1] - .6) * .14) * g, p.R[2] + (h[2] * 1.3 - (.7 + d[2]) * .02) * g], tw: [p.tw[0], p.tw[1] - h[2] * .7 * g] };
+  }
   input(per, s) {
     const a = this.now.find(q => q.per === per); if (!a) return; if (this.fallen === a) { a.up += s.tap ? 1 : 1.6; return; } if (!this.fight || s.kind !== 'swing') return;
-    let type; if (s.tap) type = s.d > 0 ? 'R' : 'L'; else if (Math.abs(s.d) > .55 && Math.abs(s.d) > Math.abs(s.v)) type = 'hook'; else if (s.v > .5) type = 'upper'; else type = a.lastHand === 'L' && this.t - (a.lastAt || 0) < .9 ? 'R' : 'L'; this.#punch(a, type, s.tap ? .5 : s.p);
+    let type; if (s.tap) type = s.d > 0 ? 'R' : 'L'; else if (Math.abs(s.d) > .55 && Math.abs(s.d) > Math.abs(s.v)) type = a.D ? 'hookR' : 'hook'; else if (s.v > .5) type = 'upper'; else if (a.D) type = s.p < .5 ? 'jabR' : 'R'; else type = a.lastHand === 'L' && this.t - (a.lastAt || 0) < .9 ? 'R' : 'L'; this.#punch(a, type, s.tap ? .5 : s.p);
   }
   action(p, act, v) { if (act === 'move') { const per = this.people.find(q => q.p === p), a = this.now.find(q => q.per === per); if (a && this.fight) this.#punch(a, ['hook', 'upper', 'R'][v] || 'L', .6); } }
   #punch(a, type, p) {
@@ -56,10 +61,10 @@ export default class Boxing extends Sport {
     a.play(PUNCH[type], { blend: .05, on: { [K.at]: () => this.#land(a, d, type, p, tired) } }); return true;
   }
   #land(a, d, type, p, tired) {
-    if (!this.fight || d.hp <= 0) return; const at = a.root.position.clone().lerp(d.root.position, .62).setY(1.52), { sfx, fx } = this.ctx, K = P[type]; const dodge = Math.abs(d.lean) > .5 && type !== 'hook' || d.lean < -.5 && type === 'hook';
+    if (!this.fight || d.hp <= 0) return; const at = a.root.position.clone().lerp(d.root.position, .62).setY(1.52), { sfx, fx } = this.ctx, K = P[type]; const dodge = Math.abs(d.lean) > .5 && !type.startsWith('hook') || d.lean < -.5 && type === 'hook' || d.lean > .5 && type === 'hookR';
     if (dodge) { hud.pop(this.camera, at, 'Dodged!', '#9dff8a'); a.stun = this.t + .45; d.open = this.t + 1; d.st = Math.min(100, d.st + 8); if (d.per.p) fx(d.per.p, 'ready'); return; }
     if (d.guard > .6) { sfx('block'); d.st = Math.max(0, d.st - K.st * (.9 + p)); d.hp = Math.max(1, d.hp - K.d * .09); if (d.per.p) fx(d.per.p, 'shield'); this.fx.burst(at, ['#ffffff'], 4, { speed: 1.6, size: .05, life: .2 }); if (d.st < 6) { d.stun = this.t + .7; hud.pop(this.camera, at, 'Guard broken!', '#ff9384'); } return; }
-    const counter = a.open > this.t || d.busy > this.t && d.swinging > this.t, big = counter && p > .3 || p > .8 && type !== 'L', dmg = K.d * (.5 + p * .75) * tired * (counter ? 1.6 : 1) * (a.per.human ? 1 : AI[this.level].hit) * .9; d.hp -= dmg; this.pts[a.side] += dmg; a.open = 0; sfx(big ? 'bigpunch' : 'punch'); this.jolt(big ? .5 : .22); this.fx.burst(at, ['#ffffff', '#ffe9b0'], big ? 22 : 9, { speed: big ? 4.5 : 2.6, size: .06, life: .35, gravity: 5 }); if (a.per.p) fx(a.per.p, 'hit'); if (d.per.p) fx(d.per.p, 'bump');
+    const counter = a.open > this.t || d.busy > this.t && d.swinging > this.t, big = counter && p > .3 || p > .8 && K !== P.L, dmg = K.d * (.5 + p * .75) * tired * (counter ? 1.6 : 1) * (a.per.human ? 1 : AI[this.level].hit) * .9; d.hp -= dmg; this.pts[a.side] += dmg; a.open = 0; sfx(big ? 'bigpunch' : 'punch'); this.jolt(big ? .5 : .22); this.fx.burst(at, ['#ffffff', '#ffe9b0'], big ? 22 : 9, { speed: big ? 4.5 : 2.6, size: .06, life: .35, gravity: 5 }); if (a.per.p) fx(a.per.p, 'hit'); if (d.per.p) fx(d.per.p, 'bump');
     hud.pop(this.camera, at.clone().add(V(0, .45, 0)), counter ? 'COUNTER!' : big ? 'POW!' : K.name, counter ? '#ffd84d' : '#fff'); if (big) this.cheer(.7, 'gasp'); d.tell = 0; if (d.hp <= 0) { d.hp = 0; d.down = true; d.play(FALL, { blend: .06 }); if (d.clip) d.clip.stay = true; } else { d.stun = this.t + (big ? .5 : .26); d.busy = Math.max(d.busy, this.t + .2); d.play(HURT, { rate: big ? .8 : 1.15, blend: .03 }); }
   }
   #think(a, d) {
@@ -84,6 +89,6 @@ export default class Boxing extends Sport {
   ui(p) {
     const a = this.now?.find(q => q.per.p === p), base = { ctl: 'sport', title: '🥊 Boxing', color: a?.side ? '#6aa5ff' : '#ff7a6a', turn: 1 }; if (!a) return { ...base, pad: { mode: 'none', icon: '🪑', label: 'In the corner. You fight next round!' } };
     if (this.fallen && this.fallen !== a) return { ...base, prompt: null, pad: { mode: 'none', icon: '🙌', label: 'Down they go!' } };
-    return { ...base, hint: 'Jab forward, sweep across for a hook, rip upwards for an uppercut.', pad: { mode: 'box', icon: '🥊', label: 'Punch!', tip: 'Hold your thumb down to guard. Tilt left or right to dodge. Quick taps punch too.' } };
+    return { ...base, hint: 'Your phone is your right glove. Punch forward, sweep across for a hook, rip upwards for an uppercut.', pad: { mode: 'box', icon: '🥊', label: 'Punch!', tip: 'Hold your thumb down to guard. Tilt left or right to dodge. Tap the left side for a quick left.' } };
   }
 }

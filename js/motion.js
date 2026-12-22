@@ -9,6 +9,24 @@ export function upVector(beta, gamma) {
   return { x: -Math.cos(b) * Math.sin(g), y: Math.sin(b), z: Math.cos(b) * Math.cos(g) };
 }
 
+/** Reads a swing as one angle, whichever way the player happens to be standing: 0 at the ball, + drawn back, − followed through. */
+export class Arc {
+  angle = 0; top = 0; coming = false; #base = null; #out = null; #calm = 0; #last = null;
+  /** The club is resting behind the ball now. */
+  rest(dir) { this.#base = [...dir]; this.#out = null; this.angle = this.top = 0; this.coming = false; this.#calm = 0; }
+  get ready() { return !!this.#base; }
+  get base() { return this.#base; }
+  /** auto: hanging still, pointing at the floor, also counts as resting. */
+  step(dir, dt, auto = true) {
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], L = this.#last || dir, speed = Math.acos(clamp(dot(dir, L))) / D / Math.max(dt, 1e-3); this.#last = [...dir];
+    if (auto) { this.#calm = dir[1] < -.6 && speed < 40 ? this.#calm + dt : 0; if (this.#calm > .25) this.rest(dir); } if (!this.#base) return null;
+    const b = this.#base, d = dot(dir, b), off = Math.acos(clamp(d)) / D; if (!this.#out) { if (off < 7) return this.angle = 0; const o = dir.map((v, i) => v - b[i] * d), l = Math.hypot(...o) || 1; this.#out = o.map(v => v / l); }
+    let a = Math.atan2(dot(dir, this.#out), d) / D; while (a - this.angle > 180) a -= 360; while (a - this.angle < -180) a += 360; a = Math.max(-260, Math.min(260, a)); this.angle = a;
+    if (!this.coming) { this.top = Math.max(this.top, a); if (this.top > 12 && a < this.top - Math.max(9, this.top * .12)) this.coming = true; } else if (a > this.top * .92) this.coming = false; // changed their mind
+    return a;
+  }
+}
+
 export class Motion {
   live = false;      // have we ever seen a real sensor reading?
   steer = 0;         // -1 left .. 1 right, like a steering wheel or a tray
@@ -17,7 +35,9 @@ export class Motion {
   ax = 0; ay = 0;    // where the top edge of the phone points on the TV
   energy = 0;        // 0..1 how hard it is being shaken
   dir = [0, 0, 1];   // where the top edge points in the room: right, up, towards the TV
-  #face = null; #look = 0;
+  screen = [0, 1, 0]; // where the screen faces, in the same frame: this is the wrist's roll
+  push = [0, 0, 0];  // roughly how far the hand has just moved, in metres. It always creeps back to 0, since phones cannot tell where they are
+  #face = null; #look = 0; #side = [1, 0, 0]; #vel = [0, 0, 0]; #sign = 1; #trust = 0;
   grip = 'portrait'; // or 'right-up' / 'left-up' when held sideways like a wheel
   #pitch0 = null; #yaw0 = null; #el0 = null; #gripWant = null; #gripSince = 0; #lastSwing = -1e9; #lastT = 0;
 
@@ -46,9 +66,18 @@ export class Motion {
     const yaw = Math.atan2(-Math.sin(a) * Math.cos(b), Math.cos(a) * Math.cos(b));
     // The top edge as a vector never jumps, unlike compass angles, which spin wildly when the phone points at the floor.
     const g = gamma * D, E = -Math.sin(a) * Math.cos(b), N = Math.cos(a) * Math.cos(b), bE = -(Math.cos(a) * Math.sin(g) + Math.sin(a) * Math.sin(b) * Math.cos(g)), bN = -(Math.sin(a) * Math.sin(g) - Math.cos(a) * Math.sin(b) * Math.cos(g));
-    this.#look = Math.atan2(E + bE, N + bN); if (this.#face == null) this.#face = this.#look; const s = Math.sin(this.#face), c = Math.cos(this.#face); this.dir = [E * c - N * s, Math.sin(b), E * s + N * c];
+    this.#look = Math.atan2(E + bE, N + bN); if (this.#face == null) this.#face = this.#look; const s = Math.sin(this.#face), c = Math.cos(this.#face); const room = (e, n, u) => [e * c - n * s, u, e * s + n * c]; this.dir = room(E, N, Math.sin(b)); this.screen = room(-bE, -bN, Math.cos(b) * Math.cos(g));
+    this.#side = room(Math.cos(a) * Math.cos(g) - Math.sin(a) * Math.sin(b) * Math.sin(g), Math.sin(a) * Math.cos(g) + Math.cos(a) * Math.sin(b) * Math.sin(g), -Math.cos(b) * Math.sin(g));
     if (Math.abs(Math.cos(b)) > 0.2) [this.ax, this.#yaw0] = this.#relative(yaw, this.#yaw0, 24 * D);
     [this.ay, this.#el0] = this.#relative(Math.asin(clamp(Math.sin(b))), this.#el0, 16 * D);
+  }
+
+  /** Follow a quick push of the hand, such as a punch. acc: without gravity, withG: with it, both along the phone's own axes. */
+  shove(acc, withG, dt) {
+    const S = this.#side, T = this.dir, F = this.screen, room = v => S.map((_, i) => v.x * S[i] + v.y * T[i] + v.z * F[i]);
+    // iPhones and Androids disagree about which way is positive. Gravity settles it.
+    if (withG) { const g = room({ x: withG.x - acc.x, y: withG.y - acc.y, z: withG.z - acc.z })[1]; this.#trust = clamp(this.#trust * .98 + Math.sign(g) * .02 * 2); if (Math.abs(this.#trust) > .2) this.#sign = Math.sign(this.#trust); }
+    const A = room(acc), kv = Math.exp(-dt / .16), kx = Math.exp(-dt / .2); for (let i = 0; i < 3; i++) { this.#vel[i] = (this.#vel[i] + A[i] * this.#sign * dt) * kv; this.push[i] = clamp((this.push[i] + this.#vel[i] * dt) * kx, -.6, .6); }
   }
 
   #relative(value, zero, range) {

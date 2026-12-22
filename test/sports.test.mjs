@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TennisScore, BowlScore, CLUBS, launch, finishBall, batted, Inning } from '../js/sports/rules.js';
-import { Swing, Stroke } from '../js/motion.js';
+import { Swing, Stroke, Arc, Motion } from '../js/motion.js';
 
 const swing = (peak, { twist = 0, hz = 60, ms = 300 } = {}) => { const s = new Swing(), out = []; out.whips = []; for (let i = 0, t = 1000; i < hz * .9; i++, t += 1000 / hz) { const u = (t - 1100) / ms, k = u > 0 && u < 1 ? Math.sin(u * Math.PI) ** 2 : 0, r = s.sample(t, 2 + peak / 40 * k, { x: peak * k, y: twist / (ms / 1000) * 2 * k, z: 0 }, [0, 0, 1]); if (s.whip) out.whips.push(t); if (r) out.push({ ...r, t }); } return out; };
 /** Draw back to `top` degrees in `back` seconds, wait, then swing through to -40 in `fwd` seconds, rolling the wrist by `twist` at the ball. */
@@ -45,4 +45,21 @@ test('batted balls and bases', () => {
   assert.ok(batted(47, 28, 0).dist > 115); assert.ok(batted(30, 28, 0).dist < 85); assert.ok(batted(40, 3, 0).dist < 45); assert.ok(batted(40, 25, -30).land[0] < 0);
   const i = new Inning(); i.hit(1, 'a'); i.hit(2, 'b'); assert.deepEqual(i.bases, [null, 'b', 'a']); i.walk('c'); assert.deepEqual(i.bases, ['c', 'b', 'a']); assert.deepEqual(i.walk('d'), ['a']); assert.equal(i.hit(4, 'e').length, 4); assert.equal(i.runs, 5); assert.deepEqual(i.bases, [null, null, null]);
   i.strike(); i.strike(); assert.equal(i.strike(true), false); assert.equal(i.strike(), true); i.out(); i.out(); assert.equal(i.out(), true);
+});
+
+test('a golf club reads as one angle however the player stands', () => {
+  for (const turn of [0, 1.2, -2]) {
+    const A = new Arc(), at = d => { const r = d * Math.PI / 180, x = Math.sin(r); return [x * Math.cos(turn), -Math.cos(r), x * Math.sin(turn)]; };
+    for (let i = 0; i < 30; i++) A.step(at(0), .016); assert.ok(A.ready); assert.equal(A.angle, 0);
+    for (let d = 0; d <= 120; d += 4) A.step(at(d), .016, false); assert.ok(Math.abs(A.angle - 120) < 1); assert.equal(A.coming, false);
+    for (let d = 120; d >= -150; d -= 10) A.step(at(d), .016, false); assert.ok(A.coming); assert.ok(Math.abs(A.angle + 150) < 1);
+  }
+});
+
+test('a punch pushes the glove forward on iPhones and Androids alike', () => {
+  for (const sign of [1, -1]) for (const beta of [0, 60]) { // the two disagree about which way acceleration is positive
+    const M = new Motion(), b = beta * Math.PI / 180, own = (y, u) => ({ x: 0, y: (y * Math.cos(b) + u * Math.sin(b)) * sign, z: (-y * Math.sin(b) + u * Math.cos(b)) * sign }), feed = (a, n) => { for (let i = 0; i < n; i++) { M.orient(0, beta, 0, i * 16); M.shove(own(a, 0), own(a, 9.8), .016); } };
+    feed(0, 60); M.facing(); feed(30, 6); feed(-30, 3); assert.ok(M.push[2] > .1, `forward, got ${M.push}`); assert.ok(Math.abs(M.push[0]) < .02 && Math.abs(M.push[1]) < .05);
+    feed(0, 120); assert.ok(Math.hypot(...M.push) < .02, 'and comes back');
+  }
 });

@@ -3,6 +3,7 @@ import { Sport, THREE, V, clamp, lerp, damp, rand, pick, hud, extra, Trail, Cue,
 import { batted, Inning } from './rules.js';
 import { STANCE, BATTING, MOUND, PITCH, FIELD, bat, mitt } from './moves.js';
 import { STAND } from './athlete.js';
+const LIVE = { c: BATTING, to: .5 };
 
 export const load = () => extra(['leafy_grass', 'red_sand']);
 const B1 = 19.4, BASES = [[B1, -B1], [0, -2 * B1], [-B1, -B1], [0, 0]], POS = [[0, -18.2, 'P'], [21, -24, '1'], [9, -37, '2'], [-9, -37, 'S'], [-21, -24, '3'], [-36, -70, 'L'], [0, -84, 'C'], [36, -70, 'R']], fence = a => lerp(96, 112, Math.cos(clamp(Math.abs(a) * 2, 0, 1.57))), HIGH = 2.7;
@@ -14,7 +15,7 @@ export default class Baseball extends Sport {
   static music = 'sports';
   constructor(ctx) {
     super(ctx); this.derby = this.len === 'derby'; const P = this.people, cols = [P[0].color, P[1]?.color || '#4a90ff']; this.team = [[], []]; P.forEach((q, i) => this.team[this.derby || P.length === 1 ? 0 : i % 2].push(q)); if (!this.team[1].length) this.team[1].push(this.bot(cols[1] === P[0].color ? '#ffffff' : '#4a90ff')); this.kit = this.team.map((t, i) => i ? '#2456b8' : '#c9352c');
-    this.#park(); this.bats = this.team.map((t, i) => t.map(per => { const a = this.athlete(per, { tool: bat(), two: .09, shirt: this.kit[i], shorts: '#ddd9cf' }); a.root.visible = false; a.team = i; return a; }));
+    this.#park(); this.bats = this.team.map((t, i) => t.map(per => { const a = this.athlete(per, { tool: bat(), two: .09, shirt: this.kit[i], shorts: '#ddd9cf' }); a.root.visible = false; a.team = i; this.alive(a, (p, dt) => this.#live(a, p, dt), { tip: .74 }); return a; }));
     this.field = [0, 1].map(i => (this.derby && !i ? [] : this.derby ? [POS[0]] : POS).map(([x, z, k], n) => { const per = k === 'P' ? this.team[i][0] : { who: ['max', 'nia', 'leo', 'sofia', 'andre', 'mei', 'gus', 'ruby'][(n + i * 3) % 8], name: '', color: '' }, a = this.athlete(per, { lite: true, shirt: this.kit[i], shorts: '#ddd9cf' }); a.give(mitt(), 'L'); a.held = null; a.home = V(x, 0, z); a.pos = k; a.root.visible = false; return a; }));
     this.runners = [0, 1].map(i => this.derby ? [] : Array.from({ length: 4 }, (_, n) => { const a = this.athlete({ who: this.team[i][n % this.team[i].length].who, name: '', color: '' }, { lite: true, shirt: this.kit[i], shorts: '#ddd9cf' }); a.root.visible = false; a.pump = true; return a; }));
     this.cue = new Cue(this.scene, .2); this.ball = ball(.052, '#f7f4ea', { rough: .6, draw: x => { x.strokeStyle = '#c4281f'; x.lineWidth = 7; for (const o of [0, Math.PI]) { x.beginPath(); for (let i = 0; i <= 512; i += 8) x.lineTo(i, 128 + Math.sin(i / 512 * Math.PI * 4 + o) * 58); x.stroke(); } } }); this.ball.visible = false; this.scene.add(this.ball); this.trail = new Trail(this.scene, '#ffffff', .06, 40);
@@ -80,7 +81,13 @@ export default class Baseball extends Sport {
     if (this.hit) { const r = this.hit; this.state = 'live'; return r; } this.state = 'dead'; this.ctx.sfx('mitt'); this.ball.visible = false; this.spot.position.set(g.x, .86 + g.y, .01); this.spot.material.opacity = 1; hud.pop(this.camera, V(.6, 1.5, 0), `${T.name} · ${Math.round(lerp(98, 60, (sp - .5) / .7))} mph`, '#ffd84d');
     if (this.swung || inZone) return { kind: 'strike', looked: !this.swung }; return { kind: 'ball' };
   }
+  /** The bat is the phone, waggle and all. */
+  #live(a, p, dt) {
+    const c = a.clip?.c; if (a !== this.batter || a.run || c && c !== BATTING || !c && !['ready', 'windup', 'pitch', 'dead'].includes(this.state)) return null;
+    a.meets = !!(this.meet || this.hit); return this.follow(a, p, dt, { clip: LIVE, hit: .14, base: STANCE, stop: this.state === 'pitch' && (this.swung ? !!this.meet && this.t < this.meet.at + .02 : this.t > this.at - .2 && this.t < this.at + .25), hands: [.12, .1, .08], twist: .2 });
+  }
   input(per, s) {
+    if (s.kind === 'swing' && this.batter?.per === per) this.batter.tapped = !!s.tap;
     if (s.kind === 'start') { const a = this.batter; if (a?.per === per && this.state === 'pitch' && !this.swung && !this.early && s.at - this.at > -.24) { this.early = true; a.play(BATTING, { rate: 1.3, blend: .04 }); this.ctx.sfx('swishbig'); } return; }
     if (s.kind !== 'swing') return; if (this.state === 'ready' && this.hurler === per && !this.go) { this.go = { p: Math.max(.15, s.p), w: s.w }; return; }
     const a = this.batter; if (!a || a.per !== per || this.swung) return; if (this.state !== 'pitch' && this.state !== 'windup') { if (this.state === 'ready' && !a.clip) { a.play(BATTING); this.ctx.sfx('swish'); } return; } if (this.state === 'windup') return;
@@ -126,7 +133,7 @@ export default class Baseball extends Sport {
     for (const f of this.def || []) { if (f.goal) { const d = f.goal.distanceTo(f.root.position), need = f.goalAt > this.t ? clamp(d / Math.max(.1, f.goalAt - this.t), 2, 8.5) : 5; if (this.#run(f, f.goal, need, dt)) { f.goal = f.goalAt > this.t ? f.goal : null; if (f.pos === 'P') f.root.position.y = .27; } else f.pump = true; } else { f.speed = 0; f.pump = false; const p = f.root.position, l = this.ball.visible ? this.ball.position : V(0, 0, 0); f.root.rotation.y = f.pos === 'P' ? 0 + Math.PI : Math.atan2(-(l.x - p.x), -(l.z - p.z)); if (!f.clip && f.pos !== 'P') f.hold(FIELD); } }
     for (const r of this.runners.flat()) if (r.route?.length) { if (this.#run(r, V(r.route[0][0], 0, r.route[0][1]), 7, dt)) { r.route.shift(); if (r.base === 2 || r.root.position.length() < 1) r.root.visible = false; } } else if (r.route) { r.speed = 0; }
     if (this.swap && this.t > this.swap.at) { const { f, route } = this.swap; this.swap = null; this.batter.root.visible = false; f.root.visible = true; f.base = -1; f.root.position.set(.6, 0, -.6); f.route = route; }
-    const b = this.ball, p = this.p, B = this.batter; if (B && !B.clip && B.per.p && ['ready', 'windup', 'pitch'].includes(this.state)) B.hold(this.mirror(B, STANCE, { hands: [.12, .1, .08], twist: .2 }), 18); if (this.state === 'pitch' && p && B?.per.human && !this.swung) this.cue.show(v0.copy(p.to), this.at - this.t, HUMAN[this.level], this.camera, .8); else this.cue.hide();
+    const b = this.ball, p = this.p, B = this.batter; if (this.state === 'pitch' && p && B?.per.human && !this.swung) this.cue.show(v0.copy(p.to), this.at - this.t, HUMAN[this.level], this.camera, .8); else this.cue.hide();
     if (this.state === 'pitch' && p) { let u = (this.t - p.t0) / p.T; if (u > 1 && B?.per.human) u = 1 + (u - 1) * .12; const k = u * (1 - u); b.position.lerpVectors(p.from, p.to, u); b.position.x -= p.bx * k * 2.2 * (u > .3 ? 1 : 1); b.position.y += p.by * k * 2.4 + k * .5; b.rotation.x += dt * 40; this.trail.add(b.position, this.camera); if (this.meet && this.t >= this.meet.at) this.#crack(); }
     if (this.state !== 'ready' && this.state !== 'windup') this.windBall = 0; else if (this.pitcher) { b.visible = this.state === 'windup'; this.pitcher.root.updateMatrixWorld(true); this.pitcher.B.handR.getWorldPosition(b.position); }
     const r = this.hit; if (r && this.state === 'live') {

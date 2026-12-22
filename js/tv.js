@@ -90,7 +90,7 @@ const num = (v, lo = -1, hi = 1) => clamp(Number(v) || 0, lo, hi);
 function onMessage(p, m) {
   p.seen = performance.now(); if (p.away) { p.away = false; p.sent = ''; draw(); }
   if (m.t === 'ping') p.link?.send({ t: 'pong' });
-  else if (m.t === 'i') { [p.tst, p.tcl, p.tax, p.tay] = [num(m.s), num(m.c), num(m.x), num(m.y)]; p.fire = p.held = !!m.f; p.energy = num(m.e, 0); p.up = num(m.u); p.vec = Array.isArray(m.v) && m.v.length === 3 ? m.v.map(v => num(v)) : null; p.back = m.a == null ? null : num(m.a, 0, 1.3); p.twist = num(m.w); }
+  else if (m.t === 'i') { [p.tst, p.tcl, p.tax, p.tay] = [num(m.s), num(m.c), num(m.x), num(m.y)]; p.fire = p.held = !!m.f; p.energy = num(m.e, 0); p.up = num(m.u); { const V = Array.isArray(m.v) && m.v.length >= 3 ? m.v.slice(0, 6).map(v => num(v)) : null; p.vec = V?.slice(0, 3) || null; p.face = V?.length === 6 ? V.slice(3) : null; p.push = Array.isArray(m.h) ? [0, 1, 2].map(i => num(m.h[i])) : null; } p.back = m.a == null ? null : num(m.a, 0, 1.3); p.twist = num(m.w); }
   else if (m.t === 'g') { if (p.little) p.burst = .5; if (G.state === 'play' && !G.paused && !p.waiting) G.mission?.gesture(p, { g: ['tap', 'swing', 'start', 'hold', 'drop', 'cancel'].includes(m.g) ? m.g : 'tap', ...(m.p != null ? { p: num(m.p, 0, 1.6), w: num(m.w), d: num(m.d), v: num(m.v), ago: num(m.ago, 0, 400) } : { d: num(m.d), ago: num(m.ago, 0, 400) }) }); }
   else if (m.t === 'do') act(p, m.a, m.v);
 }
