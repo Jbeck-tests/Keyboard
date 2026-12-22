@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TennisScore, BowlScore, CLUBS, launch, finishBall, batted, Inning } from '../js/sports/rules.js';
+import { TennisScore, BowlScore, CLUBS, launch, finishBall, batted, Inning, PongScore, DISCS, throwDisc, flyDisc } from '../js/sports/rules.js';
+import { cleave } from '../js/sports/cut.js';
 import { Swing, Stroke, Arc, Motion } from '../js/motion.js';
 
 const swing = (peak, { twist = 0, hz = 60, ms = 300 } = {}) => { const s = new Swing(), out = []; out.whips = []; for (let i = 0, t = 1000; i < hz * .9; i++, t += 1000 / hz) { const u = (t - 1100) / ms, k = u > 0 && u < 1 ? Math.sin(u * Math.PI) ** 2 : 0, r = s.sample(t, 2 + peak / 40 * k, { x: peak * k, y: twist / (ms / 1000) * 2 * k, z: 0 }, [0, 0, 1]); if (s.whip) out.whips.push(t); if (r) out.push({ ...r, t }); } return out; };
@@ -62,4 +63,18 @@ test('a punch pushes the glove forward on iPhones and Androids alike', () => {
     feed(0, 60); M.facing(); feed(30, 6); feed(-30, 3); assert.ok(M.push[2] > .1, `forward, got ${M.push}`); assert.ok(Math.abs(M.push[0]) < .02 && Math.abs(M.push[1]) < .05);
     feed(0, 120); assert.ok(Math.hypot(...M.push) < .02, 'and comes back');
   }
+});
+
+test('table tennis: serve changes every two points, then every one from ten all, and a full game is won by two', () => {
+  const s = new PongScore(11), who = []; for (let i = 0; i < 20; i++) { who.push(s.server); s.point(i % 2); } assert.deepEqual(who.slice(0, 8), [0, 0, 1, 1, 0, 0, 1, 1]); assert.equal(s.winner, null); const a = s.server; s.point(0); assert.equal(s.onPoint(0), true); assert.equal(s.server, 1 - a); s.point(1); s.point(1); assert.equal(s.point(1), 'match'); assert.equal(s.winner, 1);
+  const q = new PongScore(7); for (let i = 0; i < 6; i++) { q.point(0); q.point(1); } assert.equal(q.point(1), 'match');
+});
+const fling = (disc, p, bend = 0, hand = 1) => { const b = throwDisc([0, 1.2, 0], 0, disc, p, bend, hand); let top = 0; while (!b.done) { flyDisc(b, .01, { height: () => 0 }); top = Math.max(top, b.p[1]); } return { far: -b.p[2], x: b.p[0], top }; };
+test('discs fly further the harder they are thrown, bend the way they are tipped, and a left-hander mirrors a right-hander', () => {
+  for (const d of DISCS) { let last = 0; for (const p of [.1, .3, .5, .7, .9, 1]) { const { far, top } = fling(d, p); assert.ok(far > last && top < 12, `${d.id} ${p} ${far}`); last = far; } assert.ok(fling(d, .8, .6).x > 2 && fling(d, .8, -.6).x < -2); const r = fling(d, .8, .3), l = fling(d, .8, -.3, -1); assert.ok(Math.abs(r.x + l.x) < .01 && Math.abs(r.far - l.far) < .01); }
+  assert.ok(fling(DISCS[0], 1).far > 70 && fling(DISCS[2], 1).far < 28);
+});
+test('a cut fruit falls into two closed halves that add up to the whole', () => {
+  const v = [[1, 1, 1], [-1, -1, 1], [-1, 1, -1], [1, -1, -1]], f = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]].flat(), P = f.flatMap(i => v[i]), vol = q => { let s = 0; for (let i = 0; i < q.length; i += 9) { const [a, b, c, d, e, g, h, k, l] = q.slice(i, i + 9); s += (a * (e * l - g * k) - b * (d * l - g * h) + c * (d * k - e * h)) / 6; } return s; };
+  const n = [.2, .9, .3], L = Math.hypot(...n), [a, b] = cleave({ position: P, normal: P.map(() => 0), uv: null, index: null }, n.map(x => x / L)), whole = Math.abs(vol(P)), A = Math.abs(vol([...a.position, ...a.cap.position])), B = Math.abs(vol([...b.position, ...b.cap.position])); assert.ok(A > .1 && B > .1); assert.ok(Math.abs(A + B - whole) < .01, `${A} + ${B} = ${whole}`);
 });

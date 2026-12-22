@@ -12,11 +12,11 @@ One to four players. Nobody can lose, a narrator reads things aloud, and every m
 
 ### Couch Sports
 
-Your timing, power and wrist decide every shot, with your arm as the racket, ball, club, bat or fist. There is no luck in a player's own shot, and a card says what you just did. The racket, bat, club, bowling arm and right glove follow the phone the whole time, wrist and all. Tennis and baseball begin with a short warm-up that measures how late your TV shows the picture (*Menu → Set the timing again* repeats it). Pick a character, a match length and how good the computer is. One player faces the computer; more play each other.
+Your timing, power and wrist decide every shot, with your arm as the racket, ball, club, bat, fist, sword or disc. There is no luck in a player's own shot, and a card says what you just did. The racket, bat, club, bowling arm and right glove follow the phone the whole time, wrist and all. Tennis and baseball begin with a short warm-up that measures how late your TV shows the picture (*Menu → Set the timing again* repeats it). Pick a character, a match length and how good the computer is. One player faces the computer; more play each other.
 
-Each phone remembers whether its player is right- or left-handed, and left-handers get mirrored stances, grips and swings. When people play each other at tennis, the camera sits behind whoever is serving. Aces, long rallies, strikes, home runs, long putts and knockdowns get a slow-motion replay; tap a phone to skip it.
+Each phone remembers whether its player is right- or left-handed, and left-handers get mirrored stances, grips and swings. When people play each other at tennis, the camera sits behind whoever is serving. In sword duels and table tennis the TV splits, so everyone sees from behind their own player. Aces, long rallies, strikes, home runs, long putts and knockdowns get a slow-motion replay; tap a phone to skip it.
 
-Each sport also has a training game, picked under *Which game?*: target practice (tennis), spare practice (bowling), putting practice and closest to the pin (golf), the home run derby (baseball) and mitt work with a coach (boxing). They keep your best score.
+Each sport also has a training game, picked under *Which game?*: target practice (tennis), spare practice (bowling), putting practice and closest to the pin (golf), the home run derby (baseball), mitt work with a coach (boxing), speed slice (swords), moving targets (archery), around the world (basketball), the return challenge (table tennis) and putting practice (disc golf). They keep your best score.
 
 | Sport | How it plays |
 | --- | --- |
@@ -25,6 +25,11 @@ Each sport also has a training game, picked under *Which game?*: target practice
 | **Golf** | Three holes with wind, bunkers, water and sloping greens. Point the phone at the floor, hold the pad and draw back to the white mark, then swing through. A straight wrist flies straight. Swings without holding the pad are just for practice. |
 | **Baseball** | Early pulls it left, late pushes it right, perfect goes far. Pitch by picking a throw and a spot, raising the phone and throwing: the pitcher moves with your arm. 1 or 3 innings, or a home run derby. |
 | **Boxing** | Jab, cross, hook and uppercut from how you punch. A ring closes on the glove that is coming: hold your thumb to guard or tilt to dodge, then counter. |
+| **Sword Duel** | Slash in any direction to push the other fighter off a platform over the sea. Hold your thumb and turn the blade across theirs to block. If they block, cut along their blade. |
+| **Archery** | Hold to draw, point the phone to aim, wait for the sight to settle and let go. Targets from 20 to 70 m, with wind to aim into and a piece of fruit hidden near each one. |
+| **Basketball** | Hold to jump and flick your wrist at the top. Early goes long, late falls short. Five racks in a minute, or around the world. |
+| **Table Tennis** | Small, quick swings. Timing picks the corner, a wrist roll adds topspin or slice, and high balls can be smashed. Doubles with 3–4. |
+| **Disc Golf** | Three wooded holes. Aim, tip the disc to bend it round the trees, hold the pad, draw back across your body to the mark and fling it. |
 
 Best scores and each character's skill points are saved in the TV's browser. *Little helper* phones get the normal controls here.
 

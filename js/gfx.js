@@ -40,7 +40,7 @@ export class Gfx {
   #compose() {
     this.composer?.dispose();
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.level > 1 ? 4 : 0 }), c = this.composer = new THREE.EffectComposer(this.renderer, rt);
-    this.pass = new THREE.RenderPass(this.scene, this.camera); c.addPass(this.pass);
+    this.pass = new THREE.RenderPass(this.scene, this.camera); c.addPass(this.pass); this.#halve(this.pass);
     this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(4, 4), .32, .7, 1.05); if (this.level > 0) c.addPass(this.bloom);
     // Filmic tone curve, colour grade, vignette and a touch of grain.
     this.grade = new THREE.ShaderPass({
@@ -56,6 +56,15 @@ export class Gfx {
     });
     c.addPass(this.grade); if (this.w) this.size(this.w, this.h);
   }
+  /** Split screen: the same scene drawn twice into the left and right halves, before any of the finishing touches. */
+  #halve(pass) {
+    const one = pass.render.bind(pass);
+    pass.render = (r, write, read, ...more) => {
+      if (!this.halves) return one(r, write, read, ...more); const W = read.width, H = read.height, half = Math.floor(W / 2), auto = r.shadowMap.autoUpdate; read.scissorTest = true;
+      this.halves.forEach((cam, i) => { read.viewport.set(i * half, 0, half, H); read.scissor.set(i * half, 0, half, H); pass.camera = cam; one(r, write, read, ...more); r.shadowMap.autoUpdate = false; });
+      r.shadowMap.autoUpdate = auto; read.scissorTest = false; read.viewport.set(0, 0, W, H); read.scissor.set(0, 0, W, H); pass.camera = this.halves[0];
+    };
+  }
   /** Bake a sky dome (or any little scene) into image-based light. */
   light(scene, dome, intensity = 1) {
     const s = new THREE.Scene(), m = new THREE.Mesh(dome.geometry, dome.material); s.add(m); const u = dome.material.uniforms; if (u?.uDisc) u.uDisc.value = 0;
@@ -63,7 +72,7 @@ export class Gfx {
   }
   look({ exposure = 1, tint = '#ffffff', sat = 1.08, vignette = .5, bloom = .32 } = {}) { const u = this.grade.uniforms; this.lookNow = arguments[0]; u.uExp.value = exposure; u.uTint.value.set(tint); u.uSat.value = sat; u.uVig.value = vignette; this.bloom.strength = bloom; }
   size(w, h) { this.w = w; this.h = h; this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(this.ratio); this.composer.setSize(w, h); }
-  render(scene, camera, t = 0) { this.renderer.info.reset(); this.pass.scene = scene; this.pass.camera = camera; this.grade.uniforms.uT.value = t % 10; this.composer.render(); }
+  render(scene, camera, t = 0, halves = null) { this.halves = halves; this.renderer.info.reset(); this.pass.scene = scene; this.pass.camera = camera; this.grade.uniforms.uT.value = t % 10; this.composer.render(); }
   /** 3 = everything, 0 = lightest. Dropped automatically when the TV or laptop can't keep up. */
   setLevel(n) { this.level = lod.level = n; this.ratio = Math.min(devicePixelRatio, [.6, .75, 1, 1.5][n]); this.#compose(); this.look(this.lookNow); this.renderer.shadowMap.enabled = n > 0; this.renderer.shadowMap.needsUpdate = true; this.pass.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); this.onLevel?.(n); }
   pace(raw) { if (this.fixed) return; this.slow = raw > .03 && raw < .3 ? this.slow + 1 : Math.max(0, this.slow - .5); if (this.slow > 60 && this.level > 0) { this.slow = 0; this.setLevel(this.level - 1); } }

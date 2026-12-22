@@ -17,6 +17,30 @@ export class TennisScore {
   get left() { return (this.pts[0] + this.pts[1]) % 2 === 1; }
 }
 
+/** Discs: how hard each can be thrown (m/s), how much it glides, how it fades as it slows. */
+export const DISCS = [{ id: 'driver', name: 'Driver', v: 30, glide: .7, drag: .72, fade: .2, up: .12 }, { id: 'mid', name: 'Midrange', v: 21, glide: .92, drag: .9, fade: .13, up: .12 }, { id: 'putter', name: 'Putter', v: 14.5, glide: 1.1, drag: 1.25, fade: .05, up: .14 }];
+/** Let a disc go. dir: heading in radians, p: 0 to 1, bend: -1 to 1 tilts it left or right, hand: 1 for a right-hander, whose discs finish left. */
+export function throwDisc(pos, dir, disc, p, bend = 0, hand = 1, up = 0) { const s = disc.v * (.3 + .7 * p), a = disc.up + up, c = Math.cos(a) * s; return { p: [...pos], v: [Math.sin(dir) * c, Math.sin(a) * s, -Math.cos(dir) * c], dir, nose: a, bank: bend * .55, hand, disc, t: 0, done: false }; }
+/** One step. A spinning disc keeps its angle, so it floats as it falls and curves the way it is tipped. */
+export function flyDisc(b, dt, w) {
+  b.event = null; if (b.done) return b; const d = b.disc, W = w.wind || [0, 0]; b.t += dt;
+  if (b.slide) { const s = Math.hypot(b.v[0], b.v[2]), k = Math.max(0, s - 9 * dt) / (s || 1); b.v[0] *= k; b.v[2] *= k; b.p[0] += b.v[0] * dt; b.p[2] += b.v[2] * dt; b.p[1] = w.height(b.p[0], b.p[2]) + .02; b.bank *= Math.exp(-dt * 9); b.nose *= Math.exp(-dt * 9); if (s < .25) b.done = true; }
+  else {
+    const x = b.v[0] - W[0] * .5, y = b.v[1], z = b.v[2] - W[1] * .5, s = Math.hypot(x, y, z) || .01, q = .2 * s * s, sb = Math.sin(b.bank), cb = Math.cos(b.bank), rx = Math.cos(b.dir), rz = Math.sin(b.dir), sn = Math.sin(b.nose), cn = Math.cos(b.nose), nx = rx * sb - rz * sn, ny = cb * cn, nz = rz * sb + rx * sn, al = Math.max(-.5, Math.min(.7, -Math.asin(Math.max(-1, Math.min(1, (x * nx + y * ny + z * nz) / s))))), cl = Math.max(-.3, Math.min(1.1, .17 + 1.35 * al)) * d.glide, cd = (.075 + 1.5 * (al + .06) ** 2) * d.drag;
+    b.v[0] += (nx * q * cl - x / s * q * cd) * dt; b.v[1] += (ny * q * cl - y / s * q * cd - 9.81) * dt; b.v[2] += (nz * q * cl - z / s * q * cd) * dt; b.bank -= b.hand * d.fade * Math.max(0, 1 - s / (d.v * .82)) * dt * 1.6; b.bank = Math.max(-.8, Math.min(.8, b.bank)); for (let i = 0; i < 3; i++) b.p[i] += b.v[i] * dt;
+    const g = w.height(b.p[0], b.p[2]) + .02; if (b.p[1] <= g) { b.p[1] = g; b.event = 'land'; b.slide = true; const h = Math.min(1, 9 / (Math.hypot(b.v[0], b.v[2]) || 1)); b.v[0] *= h * .55; b.v[2] *= h * .55; b.v[1] = 0; }
+  }
+  const k = w.kind?.(b.p[0], b.p[2]); if (k === 'out' || k === 'water' && b.slide) { b.lost = k; b.done = true; } if (b.t > 14) b.done = true; return b;
+}
+
+/** Table tennis: first to `need`, clear by two in a full game. The serve changes every two points, then every one from ten all. */
+export class PongScore {
+  constructor(need = 11) { this.need = need; this.pts = [0, 0]; this.winner = null; this.clear = need > 7 ? 2 : 1; }
+  get server() { const n = this.pts[0] + this.pts[1], e = (this.need - 1) * 2; return this.clear > 1 && n >= e ? (n - e + (e >> 1)) % 2 : (n >> 1) % 2; }
+  onPoint(s) { return this.pts[s] + 1 >= this.need && this.pts[s] + 1 - this.pts[1 - s] >= this.clear; }
+  point(s) { const end = this.onPoint(s); this.pts[s]++; if (end) { this.winner = s; return 'match'; } return 'point'; }
+}
+
 /** Bowling: `frames` long, with the real strike and spare bonuses and extra balls at the end. */
 export class BowlScore {
   constructor(frames = 10) { this.n = frames; this.frames = Array.from({ length: frames }, () => []); }

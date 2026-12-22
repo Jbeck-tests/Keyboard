@@ -12,6 +12,7 @@ export function racket(color = '#e8543f') {
   const g = group(null), f = std(color, .25, 0, { clearcoat: 1 }), ring = new THREE.Mesh(new THREE.TorusGeometry(.135, .012, 10, 44), f); ring.scale.set(1, 1.25, 1.3); ring.rotation.x = Math.PI / 2; ring.position.z = -.5; const net = new THREE.Mesh(new THREE.CircleGeometry(.132, 32), new THREE.MeshStandardMaterial({ map: strings, transparent: true, side: THREE.DoubleSide, roughness: .5, alphaTest: .15 })); net.scale.y = 1.25; net.rotation.x = Math.PI / 2; net.position.z = -.5;
   const t = [-1, 1].map(s => { const m = new THREE.Mesh(new THREE.CylinderGeometry(.009, .009, .2, 8), f); m.rotation.set(-Math.PI / 2, 0, 0); m.position.set(s * .035, 0, -.27); m.rotation.z = -s * .33; return m; }); g.add(ring, net, ...t, rod(.09, -.17, .017, .015, std('#23262e', .9)), rod(.1, .085, .02, .02, f)); g.rotation.z = Math.PI / 2; const o = group(null); o.add(g); return o;
 }
+export function paddle(color = '#e8543f') { const g = group(null), wood = std('#c9955c', .5), disc = (m, y, r, h) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40), m); o.scale.z = 1.08; o.position.set(0, y, -.2); return o; }; g.add(disc(std(color, .5), .0065, .1, .005), disc(wood, 0, .102, .008), disc(std('#17191f', .5), -.0065, .1, .005), rod(.08, -.12, .015, .014, wood)); g.rotation.z = Math.PI / 2; const o = group(null); o.add(g); return o; }
 export const bat = () => turned([[-.09, 0], [-.09, .026], [-.07, .026], [-.055, .0135], [.18, .014], [.4, .022], [.58, .032], [.76, .034], [.79, .028], [.795, 0]], std('#c98d4e', .35, 0, { clearcoat: .7, clearcoatRoughness: .25 }));
 export function club(kind = 'iron') {
   const g = group(null), steel = std('#c3c9d0', .2, 1), L = { wood: 1.04, iron: .92, wedge: .87, putter: .82 }[kind]; g.add(rod(.13, -.16, .0135, .011, std('#1d1f24', .95)), rod(-.16, -L, .007, .0055, steel)); let h;
@@ -20,6 +21,11 @@ export function club(kind = 'iron') {
   g.add(h); g.userData.len = L; return g;
 }
 export function glove(color = '#c9352c') { const m = std(color, .28, 0, { clearcoat: .8, clearcoatRoughness: .25 }), g = group(null), a = new THREE.Mesh(new THREE.SphereGeometry(.105, 28, 20), m), t = new THREE.Mesh(new THREE.SphereGeometry(.05, 18, 12), m), c = new THREE.Mesh(new THREE.CylinderGeometry(.062, .07, .11, 24), std('#ece6da', .6)); a.scale.set(.95, .95, 1.12); a.position.set(0, .01, -.035); t.scale.set(.8, .8, 1.5); t.position.set(-.075, .05, -.02); c.rotation.x = Math.PI / 2; c.position.z = .1; g.add(a, t, c); return g; }
+/** A padded practice sword: nobody gets hurt. */
+export function saber(color = '#ff6b57') {
+  const g = group(null), foam = std(color, .55, 0, { clearcoat: .35, clearcoatRoughness: .4 }), grip = std('#20242e', .85), steel = std('#d5dae2', .25, .9), blade = new THREE.Mesh(new THREE.CapsuleGeometry(.03, .8, 8, 20), foam); blade.rotation.x = Math.PI / 2; blade.scale.x = .72; blade.position.z = -.53;
+  const ring = z => { const m = new THREE.Mesh(new THREE.CylinderGeometry(.0325, .0325, .025, 24), std('#f4f1e6', .5)); m.rotation.x = Math.PI / 2; m.scale.x = .75; m.position.z = z; return m; }, hilt = new THREE.Mesh(new THREE.CapsuleGeometry(.022, .15, 6, 16), steel); hilt.rotation.z = Math.PI / 2; hilt.position.z = -.1; g.add(blade, ring(-.2), ring(-.84), hilt, rod(.12, -.1, .017, .017, grip), new THREE.Mesh(new THREE.SphereGeometry(.026, 18, 12), steel)); g.children.at(-1).position.z = .13; return g;
+}
 export function mitt() { const m = std('#8a4f28', .7), g = group(null); const p = new THREE.Mesh(new THREE.SphereGeometry(.12, 24, 16), m); p.scale.set(1, .55, 1.15); p.position.z = -.07; g.add(p); for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(new THREE.CapsuleGeometry(.028, .1, 6, 12), m); f.position.set(-.075 + i * .05, .02, -.19 + Math.abs(i - 1.5) * .014); f.rotation.x = Math.PI / 2 - .3; g.add(f); } return g; }
 
 // --- tennis ------------------------------------------------------------------------------------------------
@@ -45,6 +51,30 @@ export const MOUND = pose(STAND, { R: [.05, 1.18, -.3], L: [-.08, 1.18, -.32], t
 export const PITCH = clip(MOUND, [[0, {}], [.45, { fL: [-.06, .75, -.22, -1.1, -.3], hip: [.02, .02, .06], ln: [-.08, 0], R: [.05, 1.3, -.2], L: [-.05, 1.3, -.24] }], [.8, { fL: [-.12, .12, -.95, -.2, .3], hip: [0, -.18, -.3], R: [.55, 1.35, .42], L: [-.35, 1.4, -.62], tw: [-.9, -1.35] }], [.95, { fL: [-.12, 0, -1.05, 0, 0], fR: [.12, 0, .2, -1.2, -.4], hip: [0, -.24, -.5], R: [.5, 1.6, .15], tw: [-.1, -.5], L: [-.4, 1.2, -.5] }], [1.05, { R: [.3, 1.62, -.75], tw: [.15, .4], ln: [.3, 0], L: [-.3, 1.0, -.35] }], [1.2, { R: [-.3, .7, -.95], tw: [.4, .95], ln: [.75, 0], fR: [.2, .25, -.2, -.3, -1.1], hip: [0, -.26, -.6], hd: [0, .3] }], [1.6, { fR: [.3, 0, -.85, 0, 0], ln: [.3, 0], tw: [0, .1], hip: [0, -.1, -.9], R: [.25, .95, -1.1], L: [-.2, 1.1, -1.2], fL: [-.15, 0, -.95, 0, 0] }]]);
 export const FIELD = pose(READY, { hip: [0, -.2, .08], ln: [.5, 0], hd: [0, .1], R: [.26, .72, -.36], L: [-.22, .7, -.4] });
 export const CATCHER = pose(STAND, { hip: [0, -.5, .1], ln: [.3, 0], R: [.24, .7, -.2], L: [-.06, .82, -.46], fR: [.26, 0, .02, -.5, -.3], fL: [-.26, 0, .02, .5, -.3], hd: [0, .1] });
+
+// --- disc golf: side on, throwing shoulder to the target, so the target is along +x ----
+export function disc(color = '#ff6b57') { const g = group(null), m = std(color, .35, 0, { clearcoat: .6 }), pts = [[0, .012], [.085, .012], [.118, .008], [.13, -.002], [.132, -.014], [.125, -.018], [.121, -.006], [0, .004]].map(q => new THREE.Vector2(...q)), o = new THREE.Mesh(new THREE.LatheGeometry(pts, 44), Object.assign(m, { side: THREE.DoubleSide })), r = new THREE.Mesh(new THREE.RingGeometry(.05, .062, 36).rotateX(-Math.PI / 2), std('#ffffff', .5)), s = new THREE.Mesh(new THREE.BoxGeometry(.03, .002, .07), std('#ffffff', .5)); r.position.y = .0128; s.position.set(0, .0125, .09); g.add(o, r, s); g.position.z = -.13; return g; }
+export const HOLDING = pose(STAND, { hip: [0, -.07, 0], tw: [.1, .15], hd: [-1.15, 0], ln: [.05, 0], R: [.46, 1.14, -.3], L: [-.3, .98, -.12], tl: [.92, .05, -.35], fR: [.24, 0, .02, -.6, 0], fL: [-.24, 0, -.02, .1, 0], el: [1, -.4, .3] });
+export const THROW = clip(HOLDING, [[0, {}], [.3, { tw: [.35, .75], R: [.02, 1.12, -.48], tl: [-.2, .02, -.95], hip: [-.05, -.1, 0] }], [.62, { tw: [.6, 1.35], R: [-.46, 1.14, -.3], tl: [-.95, .06, -.1], hip: [-.12, -.12, 0], hd: [-1.3, 0], L: [-.42, 1.1, .1], fR: [.28, 0, .02, -.3, -.3] }], [.78, { tw: [.2, .6], R: [-.02, 1.14, -.42], tl: [-.7, .02, -.7], hip: [.02, -.12, 0] }], [.9, { tw: [-.12, -.1], R: [.58, 1.2, -.24], tl: [.98, .06, -.1], hip: [.1, -.08, 0], L: [-.4, 1.0, .1] }], [1.08, { tw: [-.4, -.9], R: [.5, 1.38, .4], tl: [.3, .3, .9], hip: [.12, -.05, 0], hd: [-.9, 0], fL: [-.2, .04, -.08, -.3, -.7] }], [1.3, { R: [.42, 1.34, .44], tl: [.1, .3, .95] }], [1.8, HOLDING]]);
+
+// --- table tennis ----
+export const PONG = pose(READY, { hip: [0, -.13, .06], ln: [.24, 0], tw: [-.05, -.1], hd: [0, .12], R: [.24, 1.0, -.4], L: [-.24, 1.02, -.3], tl: [-.1, .45, -.9], fR: [.27, 0, .05, -.35, 0], fL: [-.27, 0, -.06, .3, 0] });
+export const PFORE = clip(PONG, [[0, { tw: [-.25, -.7], R: [.5, .98, -.12], tl: [.85, .05, .3], L: [-.12, 1.1, -.42] }], [.15, { tw: [.08, .1], R: [.42, 1.06, -.44], tl: [.85, .22, -.45], L: [-.3, 1.05, -.25], hip: [0, -.1, .02] }], [.27, { tw: [.25, .5], R: [.06, 1.38, -.5], tl: [-.1, .85, -.5], L: [-.32, 1.02, -.12] }], [.45, { R: [-.06, 1.4, -.42], tl: [-.35, .8, -.3] }], [.7, PONG]]);
+export const PBACK = clip(PONG, [[0, { tw: [.15, .4], R: [-.08, .98, -.28], tl: [-.85, -.05, .1], L: [-.3, 1.0, -.2] }], [.15, { tw: [.04, .1], R: [-.08, 1.08, -.52], tl: [-.8, .3, -.5], hip: [0, -.1, .02] }], [.27, { tw: [-.05, -.2], R: [.22, 1.24, -.6], tl: [.35, .6, -.7] }], [.45, { R: [.32, 1.24, -.55], tl: [.5, .5, -.55] }], [.7, PONG]]);
+
+// --- basketball ----
+export const HOLD = pose(STAND, { hip: [0, -.11, .03], ln: [.12, 0], tw: [-.12, -.1], hd: [0, .08], R: [.13, 1.12, -.36], L: [-.11, 1.12, -.36], fR: [.17, 0, -.04, -.1, 0], fL: [-.17, 0, .06, .12, 0], el: [.8, -.6, .1] });
+export const SHOOT = clip(pose(HOLD, { R: [.1, 1.86, -.3], L: [-.1, 1.8, -.28], hip: [0, .02, 0], ln: [0, 0], hd: [0, .28], fR: [.15, .02, 0, -.1, -.5], fL: [-.15, .02, .04, .12, -.5] }), [[0, {}], [.09, { R: [.08, 2.02, -.5], L: [-.18, 1.72, -.3] }], [.45, { R: [.08, 1.98, -.54], L: [-.24, 1.5, -.28], fR: [.16, 0, 0, -.1, 0], fL: [-.16, 0, .04, .12, 0], hip: [0, -.06, 0] }], [.8, STAND]]);
+
+// --- swords ----
+export const SWORD = pose(STAND, { hip: [0, -.12, .02], ln: [.12, 0], tw: [.12, .2], hd: [0, -.04], R: [.2, 1.14, -.34], L: [-.34, 1.0, -.12], tl: [-.1, .75, -.65], fR: [.17, 0, -.2, -.1, 0], fL: [-.18, 0, .2, .6, -.15], el: [.6, -.6, .3] });
+const cuts = new Map();
+/** A slash along (x, y) as its owner sees it: 1, 0 is left to right and 0, -1 is straight down. The hit is at .16. */
+export function slash(x, y) {
+  const a = Math.round(Math.atan2(y, x) / (Math.PI / 4)), k = ((a % 8) + 8) % 8; if (cuts.has(k)) return cuts.get(k); const X = Math.cos(k * Math.PI / 4), Y = Math.sin(k * Math.PI / 4), c = clip(SWORD, [
+    [0, {}], [.07, { R: [.16 - X * .3, 1.24 - Y * .34, -.3], tl: [-X * .95, .12 - Y * .9, .1], tw: [.1 + X * .2, .15 + X * .5] }], [.16, { R: [.1, 1.24, -.6], tl: [-X * .15, -Y * .12, -1], tw: [0, 0], hip: [0, -.15, -.12], ln: [.22, 0] }], [.27, { R: [.14 + X * .34, 1.2 + Y * .34, -.4], tl: [X * .95, Y * .9, -.12], tw: [-X * .15, -X * .55], hip: [0, -.13, -.08] }], [.55, SWORD]]);
+  c.wind = { ...SWORD, ...{ R: [.16 - X * .32, 1.26 - Y * .36, -.2], tl: [-X * .95, .15 - Y * .9, .25], tw: [.1 + X * .25, .15 + X * .6] } }; cuts.set(k, c); return c;
+}
 
 // --- boxing ---------------------------------------------------------------------------------------------------------------------
 export const BOX = pose(STAND, { hip: [0, -.09, .02], ln: [.14, 0], tw: [-.35, -.45], hd: [0, -.05], R: [.17, 1.36, -.24], L: [-.13, 1.36, -.4], fR: [.2, 0, .2, -.7, -.15], fL: [-.13, 0, -.18, -.15, 0], el: [.35, -.9, .1] });

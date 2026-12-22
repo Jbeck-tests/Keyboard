@@ -169,7 +169,7 @@ export const hud = {
   },
   pop(camera, pos, text, color = '#fff') {
     const s = toScreen(camera, pos); if (!s.ok) return;
-    const el = document.createElement('div'); el.className = 'pop'; el.textContent = text; el.style.cssText = `left:${(s.x + 1) * 50}%;top:${(1 - s.y) * 50}%;color:${color}`;
+    const el = document.createElement('div'); el.className = 'pop'; el.textContent = text; el.style.cssText = `left:${camera.half == null ? (s.x + 1) * 50 : camera.half * 50 + (s.x + 1) * 25}%;top:${(1 - s.y) * 50}%;color:${color}`;
     $('pops').append(el); setTimeout(() => el.remove(), 1100);
   },
   flash(color, a = 0.45) { const el = $('flash'); el.style.background = color; el.animate([{ opacity: a }, { opacity: 0 }], { duration: 450 }); },

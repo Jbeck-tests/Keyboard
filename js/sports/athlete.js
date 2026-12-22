@@ -92,9 +92,9 @@ export class Athlete {
   }
   /** Roll the gear inside the fist, so a turned wrist shows without breaking the arm. */
   #turn(tool, q, T, p) {
-    tool.quaternion.setFromAxisAngle(v1.set(0, 0, 1), -(p.roll || 0)); const k = p.faceK ?? 1;
-    if (p.face && k > .01) { const x = new THREE.Vector3().crossVectors(T, v1.set(...p.face)); if (x.lengthSq() > .01) { x.normalize(); const z = T.clone().negate(), y = new THREE.Vector3().crossVectors(z, x), Z = new THREE.Vector3(0, 0, 1), f = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)).multiply(Q().setFromAxisAngle(Z, this.flat || 0)).premultiply(q.clone().invert());
-      /* a racket has two good sides, so turn it the short way */ if (f.angleTo(tool.quaternion) > Math.PI / 2) f.multiply(Q().setFromAxisAngle(Z, Math.PI)); tool.quaternion.slerp(f, k); } }
+    tool.quaternion.setFromAxisAngle(v1.set(0, 0, 1), -(p.roll || 0)); const own = this.face0 && !(p.face && (p.faceK ?? 1) > .5) ? this.face0 : null, face = own || p.face, k = own ? 1 : p.faceK ?? 1; /* face0: gear with a right way up, when no phone says otherwise */
+    if (face && k > .01) { const x = new THREE.Vector3().crossVectors(T, v1.set(...face)); if (x.lengthSq() > .01) { x.normalize(); const z = T.clone().negate(), y = new THREE.Vector3().crossVectors(z, x), Z = new THREE.Vector3(0, 0, 1), f = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)).multiply(Q().setFromAxisAngle(Z, this.flat || 0)).premultiply(q.clone().invert());
+      /* a racket has two good sides, so turn it the short way */ if (!this.face0 && f.angleTo(tool.quaternion) > Math.PI / 2) f.multiply(Q().setFromAxisAngle(Z, Math.PI)); tool.quaternion.slerp(f, k); } }
   }
   #limb([a, b, c], pp, pq, target, pole) {
     const S = a.position.clone().applyQuaternion(pq).add(pp), l1 = b.position.length(), l2 = c.position.length(), d = target.clone().sub(S), L = clamp(d.length(), Math.abs(l1 - l2) * 1.05, (l1 + l2) * .998); d.normalize();
