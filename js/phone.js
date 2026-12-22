@@ -1,15 +1,15 @@
 // The phone: asks for motion access, streams controls to the TV, and draws what the TV tells it to.
-import { Motion, Swing } from './motion.js';
+import { Motion, Swing, Stroke } from './motion.js';
 import { joinRoom } from './net.js';
 import { unlock, sfx } from './audio.js';
 import { fresh } from './fresh.js';
 
-const $ = id => document.getElementById(id), app = $('app'), M = new Motion(), W = new Swing();
+const $ = id => document.getElementById(id), app = $('app'), M = new Motion(), W = new Swing(), S = new Stroke();
 const store = { get pid() { try { return localStorage.cqPid ||= Math.random().toString(36).slice(2) + Date.now().toString(36); } catch { return this.tmp ||= Math.random().toString(36).slice(2); } }, get avatar() { try { return localStorage.cqAvatar; } catch {} }, get little() { try { return localStorage.cqLittle === '1'; } catch { return false; } }, set little(v) { try { localStorage.cqLittle = v ? '1' : '0'; } catch {} }, set avatar(v) { try { localStorage.cqAvatar = v; } catch {} } };
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const ic = t => el('span', { className: 'ic', textContent: t });
-let slides = {}, power = 0, net, ui = {}, key = '', fire = false, touch = { x: 0, y: 0, e: 0 }, lastAuto = 0, menu = false;
-const send = m => net?.send(m), act = (a, v) => { sfx('pop'); buzz(20); send({ t: 'do', a, v }); };
+let drag = { a: 0, w: 0 }, slides = {}, power = 0, net, ui = {}, key = '', fire = false, touch = { x: 0, y: 0, e: 0 }, lastAuto = 0, menu = false;
+const send = m => net?.send(m), act = (a, v) => { if (ui.s !== 'play') M.facing(); sfx('pop'); buzz(20); send({ t: 'do', a, v }); };
 const buzz = p => { try { navigator.vibrate?.(p); } catch {} };
 
 // --- joining ---------------------------------------------------------------------------------------
@@ -21,27 +21,32 @@ function joinScreen(code = new URLSearchParams(location.search).get('r') || '') 
   app.replaceChildren(el('div', { className: 'mid' }, el('h1', { textContent: 'Couch Quest' }), input, msg, go));
 }
 async function start(code) {
-  unlock(); await askMotion(); keepAwake();
+  unlock(); await askMotion(); keepAwake(); setTimeout(() => M.facing(), 400);
   document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
   overlay('Connecting to the TV…'); let tries = 0;
   net = joinRoom(code, () => ({ pid: store.pid, avatar: store.avatar, little: store.little }), {
     open() { tries = 0; key = ''; overlay(null); },
     lost(why) { tries++; overlay(why === 'peer-unavailable' ? `Can't find room ${code}. Is the TV on the join screen?` : 'Reconnecting to the TV…', tries > 1); },
-    message(m) { if (m.t === 'ui') { ui = m.ui; W.soft = !!ui.pad?.soft; render(); } else if (m.t === 'fx') feel(m.v); else if (m.t === 'center') { M.recenter(); touch = { x: 0, y: 0, e: 0 }; } },
+    message(m) { if (m.t === 'ui') { ui = m.ui; if (S.on && ui.pad?.mode !== 'hold') S.drop(); render(); } else if (m.t === 'fx') feel(m.v); else if (m.t === 'center') { M.recenter(); touch = { x: 0, y: 0, e: 0 }; } },
   });
-  setInterval(stream, 33);
+  setInterval(stream, 25);
 }
 function overlay(text, retry) { const n = $('net'); n.hidden = !text; n.replaceChildren(...(text ? [el('div', { style: 'font-size:48px', textContent: '📡' }), el('div', { textContent: text }), ...(retry ? [el('button', { className: 'quiet', textContent: 'Type a different code', onclick: () => location.replace(location.pathname + location.search.replace(/r=\w*/, 'r=')) })] : [])] : [])); }
 async function askMotion() {
   // iPhones only allow this straight after a tap.
   try { await Promise.all([globalThis.DeviceOrientationEvent, globalThis.DeviceMotionEvent].map(E => E?.requestPermission?.())); } catch {}
-  addEventListener('deviceorientation', e => M.orient(e.alpha, e.beta, e.gamma, performance.now()));
+  addEventListener('deviceorientation', e => {
+    const now = performance.now(); M.orient(e.alpha, e.beta, e.gamma, now);
+    if (S.aim(M.dir, now)) { buzz(30); if (ui.pad?.through) strike(); else S.through = now; } // golf hits here; bowling waits for you to let go, but not for ever
+  });
   addEventListener('devicemotion', e => {
     let a = e.acceleration, now = performance.now(), swing;
     if (a?.x != null) swing = M.accel(a.x, a.y, a.z, now);
     else if ((a = e.accelerationIncludingGravity)?.x != null) swing = M.accel(Math.max(0, Math.abs(Math.hypot(a.x, a.y, a.z) - 9.8)), 0, 0, now);
     if (ui.s === 'play' && ui.ctl === 'sport') {
-      const b = e.acceleration?.x != null ? e.acceleration : a, q = e.rotationRate, grav = e.acceleration?.x == null ? 9.8 : 0, r = W.sample(now, a ? Math.abs(Math.hypot(b.x, b.y, b.z) - grav) : 0, q?.alpha != null ? { x: q.alpha, y: q.beta, z: q.gamma } : null, M.yaw, M.el);
+      const b = e.acceleration?.x != null ? e.acceleration : a, q = e.rotationRate, dt = Math.min(.1, Math.max(0, (now - (S.last || now)) / 1000)), grav = e.acceleration?.x == null ? 9.8 : 0, r = W.sample(now, a ? Math.abs(Math.hypot(b.x, b.y, b.z) - grav) : 0, q?.alpha != null ? { x: q.alpha, y: q.beta, z: q.gamma } : null, M.dir); S.last = now; S.turn(q?.beta, dt);
+      if (S.on && S.done && !ui.pad?.through && now - S.through > 300) strike();
+      if (ui.pad?.mode === 'hold') return; if (W.whip && ui.pad?.mode === 'swing') send({ t: 'g', g: 'start' });
       if (r && ui.pad?.mode !== 'none') { send({ t: 'g', g: 'swing', ...tidy(r) }); buzz(25); }
     } else if (swing) send({ t: 'g', g: 'swing' });
   });
@@ -49,12 +54,16 @@ async function askMotion() {
 async function keepAwake() { const lock = () => navigator.wakeLock?.request('screen').catch(() => {}); lock(); document.addEventListener('visibilitychange', () => { if (!document.hidden) { lock(); unlock(); } else fire = false; }); }
 
 // --- streaming -----------------------------------------------------------------------------------------
-const tidy = r => ({ p: r2(r.p), w: r2(r.w), d: r2(r.d), v: r2(r.v), ago: Math.round(r.ago) });
+const tidy = r => ({ p: r2(r.p), w: r2(r.w), d: r2(r.d), v: r2(r.v), ago: Math.round(r.ago + (net?.delay || 0)) });
+/** Finish a golf swing or let go of the ball. */
+function strike() { const F = ui.pad?.full || 100; if (!S.on) return; S.drop(); fire = false; $('pad')?.classList.remove('down'); const K = ui.pad?.pace; if (S.top < 6 || K && S.pace < 70) return send({ t: 'g', g: 'cancel' }); send({ t: 'g', g: 'drop', p: r2(K ? Math.max(.05, Math.min(1, (S.pace - 90) / K)) : Math.min(1.3, S.top / F)), w: r2(twist()), d: 0, v: 0, ago: 0 }); }
+// A little wobble is only human, so the first few degrees of wrist turn are free.
+const twist = () => { const t = S.roll, a = Math.max(0, Math.abs(t) - 10) / 60; return Math.sign(t) * Math.min(1, a); };
 const r2 = v => Math.round(v * 100) / 100;
 function stream() {
   if (ui.s !== 'play') return; touch.e = Math.max(0, touch.e - .025); const L = M.live;
-  send({ t: 'i', s: r2(L ? M.steer : touch.x), c: r2(L ? M.climb : touch.y), x: r2(L ? M.ax : touch.x), y: r2(L ? M.ay : touch.y), f: fire ? 1 : 0, e: r2(Math.max(M.energy, touch.e)), u: r2(M.up) });
-  const pow = $('pow'); if (pow) { power = Math.max(W.speed, power - .012); pow.style.transform = `scaleX(${Math.min(1, power)})`; }
+  send({ t: 'i', s: r2(L ? M.steer : touch.x), c: r2(L ? M.climb : touch.y), x: r2(L ? M.ax : touch.x), y: r2(L ? M.ay : touch.y), f: fire ? 1 : 0, e: r2(Math.max(M.energy, touch.e)), u: r2(M.up), ...(ui.ctl === 'sport' ? { v: L ? M.dir.map(r2) : null, ...(S.on ? { a: r2(Math.max(S.done ? 0 : S.angle / (ui.pad?.full || 100), drag.a)), w: r2(drag.a > S.angle / 100 ? drag.w : twist()) } : {}) } : {}) });
+  const pow = $('pow'); if (pow) { power = ui.pad?.mode === 'hold' ? (S.on ? Math.max(S.angle / (ui.pad.full || 100), drag.a) : power * .9) : Math.max(W.speed, power - .012); pow.style.transform = `scaleX(${Math.min(1, power)})`; }
   const dot = $('dot'); if (dot) dot.style.transform = `translateX(${(L ? M.steer : touch.x) * 28}vw)`;
   if (fire && ui.auto && !ui.prompt && performance.now() - lastAuto > (ui.auto === 'pew' ? 170 : 320)) { lastAuto = performance.now(); sfx(ui.auto); buzz(12); }
 }
@@ -87,7 +96,7 @@ function render() {
     app.replaceChildren(top('', true), pad);
   }
   else if (ui.s === 'setup') app.replaceChildren(top(`${ui.icon} ${ui.name}`), el('div', { className: 'scroll' }, ...ui.groups.flatMap(g => [el('h2', { textContent: g.label }), el('div', { className: 'row' }, ...g.opts.map(([id, icon, name, img]) => el('button', { className: 'opt' + (g.on === id ? ' on' : ''), onclick: () => act(g.a, id) }, img ? el('img', { src: img, alt: '' }) : el('i', { textContent: icon }), img ? `${icon} ${name}` : name)))])), el('button', { className: 'big', textContent: 'Start!', onclick: () => act('go') }), el('button', { className: 'quiet', textContent: 'Pick a different adventure', onclick: () => act('back') }));
-  else if (ui.s === 'results') app.replaceChildren(el('div', { className: 'mid' }, el('div', { style: 'font-size:96px', textContent: ui.icon }), el('h1', { textContent: ui.title }), el('h2', { textContent: ui.sub || `You got ${ui.stars} ⭐` })), el('button', { className: 'big', textContent: ui.sub ? 'Play something else' : 'Next adventure!', onclick: () => act('back') }));
+  else if (ui.s === 'results') app.replaceChildren(el('div', { className: 'mid' }, el('div', { style: 'font-size:96px', textContent: ui.icon }), el('h1', { textContent: ui.title }), el('h2', { textContent: ui.sub || `You got ${ui.stars} ⭐` })), ...(ui.sub ? [el('button', { className: 'big', textContent: 'Play again', onclick: () => act('rematch') })] : []), el('button', { className: ui.sub ? 'opt' : 'big', style: ui.sub ? 'width:100%;flex:none' : '', textContent: ui.sub ? 'Play something else' : 'Next adventure!', onclick: () => act('back') }));
   else if (ui.s === 'play' && ui.ctl === 'sport') app.replaceChildren(top(ui.title, true), ...sport());
   else if (ui.s === 'play' && ['steer', 'aim', 'solo'].includes(ui.ctl)) {
     const pad = el('div', { id: 'pad' }, ic(ui.icon), ui.btn, ...(ui.ctl === 'aim' ? [] : [el('div', { className: 'level' }, el('i', { id: 'dot' }))]), el('small', { textContent: M.live ? ui.hint : ui.hint + ' · Slide your finger to move' }));
@@ -110,22 +119,24 @@ function sport() {
   }
   for (const r of ui.rows || []) out.push(el('div', { className: 'pills' }, ...r.opts.map(([v, label]) => el('button', { textContent: label, className: r.on === v ? 'on' : '', onclick: () => act(r.a, v) }))));
   const P = ui.pad; if (!P || P.mode === 'none') return [...out, el('div', { className: 'mid' }, el('div', { style: 'font-size:96px', textContent: P?.icon || '👀' }), el('h1', { textContent: P?.label || 'Watch the TV' }))];
-  const pad = el('div', { id: 'pad' }, ic(P.icon), P.label, el('div', { className: 'bar' }, el('i', { id: 'pow' })), el('small', { textContent: P.tip || '' })); let pts = [], at = 0, side = 0;
-  pad.onpointerdown = e => { pad.setPointerCapture(e.pointerId); at = performance.now(); const r = pad.getBoundingClientRect(); side = e.clientX > r.left + r.width / 2 ? 1 : -1; pts = [{ x: e.clientX, y: e.clientY, t: at }]; fire = true; pad.classList.add('down'); buzz(15); if (P.mode === 'hold') send({ t: 'g', g: 'hold' }); else if (P.mode === 'swing') send({ t: 'g', g: 'tap' }); };
-  pad.onpointermove = e => { if (fire) { pts.push({ x: e.clientX, y: e.clientY, t: performance.now() }); if (pts.length > 60) pts.shift(); } };
-  pad.onpointercancel = () => { fire = false; pad.classList.remove('down'); if (P.mode === 'hold') send({ t: 'g', g: 'cancel' }); };
+  const pad = el('div', { id: 'pad', className: ui.sliders ? 'tight' : '' }, ic(P.icon), P.label, el('div', { className: 'bar' }, el('i', { id: 'pow' })), el('small', { textContent: P.tip || '' })); let from = null, at = 0, side = 0;
+  pad.onpointerdown = e => {
+    pad.setPointerCapture(e.pointerId); at = performance.now(); const r = pad.getBoundingClientRect(); side = e.clientX > r.left + r.width / 2 ? 1 : -1; from = [e.clientX, e.clientY]; fire = true; drag = { a: 0, w: 0 }; pad.classList.add('down'); buzz(15);
+    if (P.mode === 'hold') { S.keep = !P.through; S.grab(); send({ t: 'g', g: 'hold' }); } else if (P.mode === 'swing') send({ t: 'g', g: 'tap', ago: Math.round(net?.delay || 0) });
+  };
+  // No room to swing? Pull a finger down the pad to draw back, slide it sideways to curve, and let go.
+  pad.onpointermove = e => { if (fire && P.mode === 'hold') { const dx = e.clientX - from[0]; drag = { a: Math.max(0, Math.min(1.1, (e.clientY - from[1] - 14) / 210)), w: Math.sign(dx) * Math.min(1, Math.max(0, Math.abs(dx) - 25) / 130) }; } };
+  pad.onpointercancel = () => { fire = false; pad.classList.remove('down'); if (P.mode === 'hold') { S.drop(); send({ t: 'g', g: 'cancel' }); } };
   pad.onpointerup = () => {
-    if (!fire) return; fire = false; pad.classList.remove('down'); const now = performance.now();
-    if (P.mode === 'box') { if (now - at < 220) send({ t: 'g', g: 'tap', d: side }); return; } if (P.mode !== 'hold') return;
-    // Flicking a finger up the screen works too, for phones without motion.
-    const r = tidy(W.release(now)), a = pts.filter(q => now - q.t < 260)[0], b = pts.at(-1), m = pts.length > 2 && a && b !== a ? { p: r2(Math.max(0, a.y - b.y) / Math.max(40, b.t - a.t) / 1.9), d: r2(Math.max(-1, Math.min(1, (b.x - a.x) / 220))) } : { p: 0 };
-    send({ t: 'g', g: 'drop', ...(m.p > .15 && m.p > r.p ? { p: m.p, w: -m.d, d: 0, v: 0, ago: 0 } : r) });
+    if (!fire) return; fire = false; pad.classList.remove('down');
+    if (P.mode === 'box') { if (performance.now() - at < 220) send({ t: 'g', g: 'tap', d: side }); return; } if (P.mode !== 'hold' || !S.on) return;
+    if (drag.a > .04 && drag.a * 100 > S.top * .6) { S.drop(); send({ t: 'g', g: 'drop', p: r2(drag.a), w: r2(drag.w), d: 0, v: 0, ago: 0 }); } else if (P.through && !S.coming) { S.drop(); send({ t: 'g', g: 'cancel' }); } else strike();
   };
   return [...out, pad];
 }
 function showMenu() {
   key = ''; const close = () => { key = ''; render(); };
-  app.replaceChildren(el('div', { className: 'mid' }, el('h1', { textContent: 'Menu' }), el('button', { className: 'big', textContent: 'Keep playing', onclick: close }), ...(ui.swap ? [el('button', { className: 'opt', style: 'width:100%;flex:none', onclick: () => { act('swap'); close(); } }, el('i', { textContent: '🔄' }), 'Switch seats')] : []), el('button', { className: 'opt', style: 'width:100%;flex:none', onclick: () => { M.recenter(); close(); } }, el('i', { textContent: '🎯' }), 'Reset my aim'), el('button', { className: 'opt', style: 'width:100%;flex:none', onclick: () => act('quit') }, el('i', { textContent: '🏠' }), ui.ctl === 'sport' ? 'Stop this game' : 'Stop this adventure')));
+  app.replaceChildren(el('div', { className: 'mid' }, el('h1', { textContent: 'Menu' }), el('button', { className: 'big', textContent: 'Keep playing', onclick: close }), ...(ui.swap ? [el('button', { className: 'opt', style: 'width:100%;flex:none', onclick: () => { act('swap'); close(); } }, el('i', { textContent: '🔄' }), 'Switch seats')] : []), el('button', { className: 'opt', style: 'width:100%;flex:none', onclick: () => { M.recenter(); M.facing(); close(); } }, el('i', { textContent: '🎯' }), 'Reset my aim'), ...(ui.ctl === 'sport' ? [el('button', { className: 'opt', style: 'width:100%;flex:none', onclick: () => { act('retune'); close(); } }, el('i', { textContent: '⏱️' }), 'Set the timing again')] : []), el('button', { className: 'opt', style: 'width:100%;flex:none', onclick: () => act('quit') }, el('i', { textContent: '🏠' }), ui.ctl === 'sport' ? 'Stop this game' : 'Stop this adventure')));
   key = JSON.stringify((({ prompt, meter, ...r }) => r)(ui));
 }
 let promptKey = '';

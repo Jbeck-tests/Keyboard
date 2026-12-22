@@ -57,11 +57,11 @@ export class Athlete {
   grip(s) { const D = this.rest['hand' + s].clone().sub(this.rest['fore' + s]).normalize(), N = V().crossVectors(D, V(0, 0, -1)).normalize(); return D.multiplyScalar(.185).addScaledVector(N, s === 'R' ? -.03 : -.03); }
   give(obj, s = 'R') { const g = new THREE.Group(); g.position.copy(this.grip(s)); g.scale.setScalar(1 / this.k); g.add(obj); this.B['hand' + s].add(g); obj.traverse(o => { if (o.isMesh) o.castShadow = true; }); return this.held = g; }
   hold(p, stiff = 10) { this.want = p; this.stiff = stiff; }
-  play(c, { rate = 1, on = {}, done, blend = .1 } = {}) { this.clip = { c, t: 0, rate, on: Object.entries(on).map(([t, f]) => [+t, f]), done, blend, from: mixPose(this.P, this.P, 0) }; }
+  play(c, { rate = 1, on = {}, done, blend = .1, at = 0 } = {}) { this.clip = { c, t: at, at, rate, on: Object.entries(on).map(([t, f]) => [+t, f]), done, blend, from: mixPose(this.P, this.P, 0) }; }
   stop() { this.clip = null; }
   update(dt) {
     this.t += dt; let p;
-    if (this.clip) { const k = this.clip; k.t += dt * k.rate; k.on = k.on.filter(([t, f]) => k.t < t || (f(), false)); p = sample(k.c, Math.min(k.t, k.c.len)); if (k.t < k.blend) p = mixPose(k.from, p, k.t / k.blend); this.P = p; if (k.t >= k.c.len) { if (this.clip === k) this.clip = null; k.done?.(); } }
+    if (this.clip) { const k = this.clip; k.t += dt * k.rate; k.on = k.on.filter(([t, f]) => k.t < t || (f(), false)); p = sample(k.c, Math.min(k.t, k.c.len)); if (k.t - k.at < k.blend) p = mixPose(k.from, p, Math.max(0, k.t - k.at) / k.blend); this.P = p; if (k.t >= k.c.len) { if (this.clip === k) this.clip = null; k.done?.(); } }
     else p = this.P = mixPose(this.P, this.want, 1 - Math.exp(-this.stiff * dt));
     if (this.speed > .15) p = this.#stride(p, dt); this.solve(p); this.c.blink(this.t); return this;
   }

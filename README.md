@@ -12,17 +12,17 @@ One to four players. Nobody can lose, a narrator reads things aloud, and every m
 
 ### Couch Sports
 
-Real timing and real misses, with your arm as the racket, ball, club, bat or fist. Pick a character, a match length and how good the computer is. One player faces the computer; more play each other.
+Your timing, power and wrist decide every shot, with your arm as the racket, ball, club, bat or fist. There is no luck in a player's own shot, and a card says what you just did. Tennis and baseball begin with a short warm-up that measures how late your TV shows the picture (*Menu → Set the timing again* repeats it). Pick a character, a match length and how good the computer is. One player faces the computer; more play each other.
 
 | Sport | How it plays |
 | --- | --- |
-| **Tennis** | Swing as the ring closes. Early pulls the ball across, late pushes it wide, a wrist roll adds spin. Doubles with 3–4. |
-| **Bowling** | Set your stance and aim, hold the pad, swing and let go. Twist as you release to hook. The pins are real physics. |
-| **Golf** | Three holes with wind, bunkers, water and sloping greens. Hold and swing to match the white mark on the gauge. |
-| **Baseball** | Bat by timing, pitch by picking a throw and a spot. 1 or 3 innings, or a home run derby. |
-| **Boxing** | Jab, cross, hook and uppercut from how you punch. Hold your thumb to guard, tilt to dodge, counter when they miss. |
+| **Tennis** | Swing as the ring closes on the ball. A little early or late steers it into the corners, too much sends it wide. Faster swings hit harder, a wrist roll adds topspin, and long rallies speed up. Doubles with 3–4. |
+| **Bowling** | Line up the dots, hold the pad, swing and let go. The ball follows the dots, and turning your wrist bends them. The pins are real physics. |
+| **Golf** | Three holes with wind, bunkers, water and sloping greens. Point the phone at the floor, hold the pad and draw back to the white mark, then swing through. A straight wrist flies straight. |
+| **Baseball** | Early pulls it left, late pushes it right, perfect goes far. Pitch by picking a throw and a spot. 1 or 3 innings, or a home run derby. |
+| **Boxing** | Jab, cross, hook and uppercut from how you punch. A ring closes on the glove that is coming: hold your thumb to guard or tilt to dodge, then counter. |
 
-Best scores are saved in the TV's browser. *Little helper* phones get the normal controls here.
+Best scores and each character's skill points are saved in the TV's browser. *Little helper* phones get the normal controls here.
 
 ## Playing
 

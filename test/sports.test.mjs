@@ -1,15 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TennisScore, BowlScore, CLUBS, launch, finishBall, batted, Inning } from '../js/sports/rules.js';
-import { Swing } from '../js/motion.js';
+import { Swing, Stroke } from '../js/motion.js';
 
-const swing = (peak, { twist = 0, hz = 60, soft = false, ms = 300 } = {}) => { const s = new Swing(); s.soft = soft; const out = []; for (let i = 0, t = 1000; i < hz * .9; i++, t += 1000 / hz) { const u = (t - 1100) / ms, k = u > 0 && u < 1 ? Math.sin(u * Math.PI) ** 2 : 0, r = s.sample(t, 2 + peak / 40 * k, { x: peak * k, y: twist / (ms / 1000) * 2 * k, z: 0 }, 0, 0); if (r) out.push({ ...r, t }); } return out; };
+const swing = (peak, { twist = 0, hz = 60, ms = 300 } = {}) => { const s = new Swing(), out = []; out.whips = []; for (let i = 0, t = 1000; i < hz * .9; i++, t += 1000 / hz) { const u = (t - 1100) / ms, k = u > 0 && u < 1 ? Math.sin(u * Math.PI) ** 2 : 0, r = s.sample(t, 2 + peak / 40 * k, { x: peak * k, y: twist / (ms / 1000) * 2 * k, z: 0 }, [0, 0, 1]); if (s.whip) out.whips.push(t); if (r) out.push({ ...r, t }); } return out; };
+/** Draw back to `top` degrees in `back` seconds, wait, then swing through to -40 in `fwd` seconds, rolling the wrist by `twist` at the ball. */
+const stroke = (top, { back = .8, wait = .1, fwd = .35, twist = 0, roll = 0, hz = 60, thru = true, noise = 0 } = {}) => { const s = new Stroke(); s.grab(); let hit = null, last = 0; const at = t => t < back ? [top * (1 - Math.cos(t / back * Math.PI)) / 2, roll * (1 - Math.cos(t / back * Math.PI)) / 2] : t < back + wait || !thru ? [top, roll] : (u => [top - (top + 40) * u * u, roll * (1 - u * u * (top + 40) / top) + twist * Math.min(1, u * u * (top + 40) / top)])(Math.min(1, (t - back - wait) / fwd)); let prev = 0; for (let t = 0; t < back + wait + fwd + .2; t += 1 / hz) { const [a, r] = at(t), n = Math.sin(t * 90) * noise; s.turn((r - prev) / (t - last || 1), t - last); prev = r; last = t; const q = (a + n) * Math.PI / 180; if (s.aim([Math.sin(q), -Math.cos(q), 0], t * 1000)) hit ??= { t, top: s.top, w: s.roll, pace: s.pace }; } return { hit, s }; };
 test('one swing is felt once, and harder swings read as stronger', () => {
   const [a, b, c] = [350, 700, 1200].map(p => swing(p)); for (const x of [a, b, c]) assert.equal(x.length, 1); assert.ok(a[0].p < b[0].p && b[0].p < c[0].p);
   for (const hz of [30, 60, 100]) { const r = swing(900, { hz })[0]; assert.ok(Math.abs(r.t - r.ago - 1250) < 45, `peak found at ${r.t - r.ago}`); }
 });
 test('wrist twist is measured and its sign kept', () => { assert.ok(swing(800, { twist: 60 })[0].w > .3); assert.ok(swing(800, { twist: -60 })[0].w < -.3); assert.ok(Math.abs(swing(800)[0].w) < .05); });
-test('waving gently is not a swing, unless putting', () => { assert.equal(swing(150).length, 0); assert.equal(swing(150, { soft: true, ms: 500 }).length, 1); });
+test('waving gently is not a swing', () => { assert.equal(swing(150).length, 0); });
+test('a swing is announced before its peak, so the racket can move with the arm', () => { const r = swing(900); assert.equal(r.whips.length, 1); assert.ok(r.whips[0] < r[0].t - r[0].ago); });
+test('a drawn stroke fires once, coming through, with the power it was drawn back to', () => {
+  for (const top of [25, 60, 95, 130]) for (const hz of [30, 60]) for (const back of [.4, .8, 2]) { const { hit } = stroke(top, { hz, back, noise: 1 }); assert.ok(hit, `no hit ${top} ${hz} ${back}`); assert.ok(Math.abs(hit.top - top) < 4, `${hit.top} for ${top}`); assert.ok(hit.t > back); }
+  assert.equal(stroke(80, { thru: false }).hit, null); assert.ok(stroke(80, { fwd: .25 }).hit.pace > stroke(80, { fwd: .6 }).hit.pace * 1.5);
+});
+test('a straight stroke reads straight even when the forearm rolls open and shut', () => { assert.ok(Math.abs(stroke(110, { roll: 70 }).hit.w) < 9); assert.ok(stroke(110, { roll: 70, twist: 45 }).hit.w > 20); assert.ok(stroke(110, { twist: -45 }).hit.w < -20); });
+test('lowering the club slowly lowers the power', () => { const s = new Stroke(); s.grab(); const go = (a, t) => s.aim([Math.sin(a * Math.PI / 180), -Math.cos(a * Math.PI / 180), 0], t); let t = 0; for (let a = 0; a <= 100; a += 2) go(a, t += 16); for (let i = 0; i < 160; i++) assert.equal(go(100 - i * .25, t += 16), false); assert.ok(s.top < 66 && s.top > 55, String(s.top)); });
 
 test('tennis scoring', () => {
   const s = new TennisScore(2); for (let i = 0; i < 3; i++) { s.point(0); s.point(1); } assert.equal(s.call(), 'Deuce'); s.point(1); assert.deepEqual(s.names(), ['–', 'Ad']); assert.equal(s.call(), 'Advantage receiver'); assert.equal(s.onPoint(1), 'game'); s.point(0); assert.equal(s.call(), 'Deuce'); s.point(0); assert.equal(s.point(0), 'game');

@@ -1,5 +1,5 @@
 // Boxing: punch, guard, lean. Tired fighters hit softly, and a clean dodge opens the door for a counter.
-import { Sport, THREE, V, clamp, lerp, damp, rand, pick, hud, extra, Crowd, stand, plane, groundMat, box, std, sign, indoors, lamp, wins, group } from './common.js';
+import { Sport, THREE, V, clamp, lerp, damp, rand, pick, hud, extra, Crowd, Cue, stand, plane, groundMat, box, std, sign, indoors, lamp, wins, group } from './common.js';
 import { BOX, GUARD, PUNCH, HURT, FALL, glove, CHEER } from './moves.js';
 import { STAND } from './athlete.js';
 
@@ -12,7 +12,7 @@ export default class Boxing extends Sport {
   constructor(ctx) {
     super(ctx); this.teams = [[], []]; this.people.forEach((q, i) => this.teams[this.people.length === 1 ? 0 : i % 2].push(q)); if (!this.teams[1].length) this.teams[1].push(this.bot('#4a90ff')); this.solo = this.people.length === 1; this.wonRounds = [0, 0]; this.pts = [0, 0]; this.downs = [0, 0]; this.angle = 0; this.#arena();
     this.f = this.teams.map((t, i) => t.map(per => { const a = this.athlete(per, { shirt: i ? '#2456b8' : '#b3231f', shorts: i ? '#16336f' : '#7c1512', trim: '#e2d9c0' }); a.give(glove(i ? '#2f6fd8' : '#d02a22'), 'L'); a.give(glove(i ? '#2f6fd8' : '#d02a22'), 'R'); a.held = null; a.side = i; a.hp = 100; a.st = 100; a.lean = 0; a.guard = 0; a.stun = 0; a.busy = 0; a.downs = 0; a.next = 2; a.root.visible = false; return a; }));
-    this.cam([0, 5, 11], [0, 1.6, 0], { cut: true, fov: 42 }); this.now = [this.f[0][0], this.f[1][0]]; this.#place(); this.clock = 60; this.#board();
+    this.cue = new Cue(this.scene, .17); this.cam([0, 5, 11], [0, 1.6, 0], { cut: true, fov: 42 }); this.now = [this.f[0][0], this.f[1][0]]; this.#place(); this.clock = 60; this.#board();
   }
   #arena() {
     const s = this.scene; indoors(this, { intensity: .3, exposure: 1.12, bloom: .45, bg: '#05060a' }); s.fog = new THREE.FogExp2('#07080f', .022); lamp(this, '#fff3e0', 3.4, [2.4, 9, 3.2], V(0, 1, 0), { area: 4.6, far: 20 }); const rim = new THREE.DirectionalLight('#7aa8ff', 1.5); rim.position.set(-5, 4, -7); s.add(rim); const rim2 = new THREE.DirectionalLight('#ff8a5a', .9); rim2.position.set(6, 3, -4); s.add(rim2);
@@ -42,7 +42,7 @@ export default class Boxing extends Sport {
       this.fight = false; if (ko == null) { sfx('bell'); hud.callout(this.round < n ? 'END OF THE ROUND' : 'TIME!', '', 1.6); this.now.forEach(a => { a.back = .4; }); yield 1.9; }
     }
     this.round = Math.min(this.round, n); const w = ko ?? (this.pts[0] === this.pts[1] ? (this.now[0].hp >= this.now[1].hp ? 0 : 1) : this.pts[0] > this.pts[1] ? 0 : 1), a = this.now[w]; a.hold(STAND); a.play(CHEER, { blend: .3 }); this.cheer(1); const p = a.root.position, r = a.root.rotation.y; this.cam([p.x - Math.sin(r - .5) * 2.7, 1.6, p.z - Math.cos(r - .5) * 2.7], [p.x, 1.3, p.z], { k: 3, fov: 42 }); this.now[1 - w].root.visible = ko != null; const nm = this.teams[w].map(q => q.name).join(' & '); hud.callout(`${nm.toUpperCase()} WIN${this.teams[w].length > 1 ? '' : 'S'}!`, ko != null ? 'by knockout' : 'on points', 3.6); say(`The winner, ${ko != null ? 'by knockout' : 'on points'}: ${nm.replace('&', 'and')}!`);
-    if (this.solo) wins('boxing', w === 0); yield* this.wrap('🥊', `${nm} ${this.teams[w].length > 1 ? 'win' : 'wins'}!`, ko != null ? `Knockout in round ${this.round}` : 'On points', this.people.map(q => this.teams[w].includes(q) ? 'Champion!' : 'Rematch?'));
+    if (this.solo) wins('boxing', w === 0); yield* this.wrap('🥊', `${nm} ${this.teams[w].length > 1 ? 'win' : 'wins'}!`, ko != null ? `Knockout in round ${this.round}` : 'On points', this.people.map(q => this.teams[w].includes(q) ? 'Champion!' : 'Rematch?'), 'boxing', this.people.map(q => { const i = +this.teams[1].includes(q); return .15 + .6 * this.pts[i] / Math.max(1, this.pts[0] + this.pts[1]) + (i === w ? .25 : 0); }));
   }
 
   input(per, s) {
@@ -68,6 +68,8 @@ export default class Boxing extends Sport {
     else if (a.st < 25 && !(a.wantGuard > this.t) && Math.random() < .01) a.wantGuard = this.t + 1.2;
   }
   update(dt) {
+    // A closing ring on the glove that is coming: guard or lean as it turns green.
+    const A0 = this.now[0], foe = this.now[1]; if (this.solo && this.fight && (foe.tell || foe.swinging > this.t) && A0.hp > 0) { const t = foe.tell ? foe.tell + P[foe.plan].at : foe.swinging, r = foe.root.rotation.y, q = foe.root.position, x = ['R', 'upper'].includes(foe.plan) ? .24 : -.24; this.cue.show(new THREE.Vector3(q.x + Math.cos(r) * x - Math.sin(r) * .4, 1.42, q.z - Math.sin(r) * x - Math.cos(r) * .4), t - .16 - this.t, .3, this.camera, .8); } else this.cue.hide();
     if (this.fight) { this.clock -= dt; this.beatAt ??= 0; }
     for (const a of this.now) {
       const d = this.now[1 - a.side], per = a.per; if (this.fight && !per.human) this.#think(a, d);

@@ -80,6 +80,7 @@ export function lamp(m, color, power, from, to = V(), { area = 12, far = 80, map
 export function indoors(m, { intensity = .5, exposure = 1.15, bloom = .4, bg = '#07080d' } = {}) { const e = m.gfx.pmrem.fromEquirectangular(hdr.hall.env); m.scene.userData.env = e; m.scene.environment = e.texture; m.scene.environmentIntensity = intensity; m.scene.background = new THREE.Color(bg); m.gfx.look({ exposure, sat: 1.12, vignette: .4, bloom, tint: '#fffaf4' }); }
 
 // --- the match itself ------------------------------------------------------------------------------------------------------------
+let LAG = {}; try { LAG = JSON.parse(localStorage.cqLag || '{}') || {}; } catch {}
 const LEVEL = ['Friendly', 'Pro', 'Champion'], KIT = ['#ff6b57', '#38b6ff', '#5fcf66', '#ffc22e'];
 export class Sport extends Mission {
   constructor(ctx) {
@@ -94,22 +95,72 @@ export class Sport extends Mission {
   moveCam(dt) { const v = this.view, f = 1 - Math.exp(-v.k * dt); v.pos.lerp(v.p, f); v.look.lerp(v.l, f); this.camera.position.copy(v.pos); this.camera.lookAt(v.look); const fov = lerp(this.camera.fov, v.fov, f); if (Math.abs(fov - this.camera.fov) > .01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); } this.shakeCam(.25); }
   cheer(n = 1, sound = n > .7 ? 'cheer' : 'clap') { this.crowdHeat = Math.max(this.crowdHeat, n); this.ctx.sfx(sound); }
   mood(a, good) { a.play(good ? pick([CHEER, PUMP]) : GROAN, { blend: .25 }); }
-  tick(dt) { super.tick(dt); if (this.over) return; wind.value += dt; this.crowdHeat = Math.max(0, this.crowdHeat - dt * .38); cheering.value = damp(cheering.value, this.crowdHeat, 6, dt); this.power = Math.max(0, this.power - dt * .8); for (const a of this.cast) a.update(dt); this.moveCam(dt); }
+  tick(dt) { if (this.frozen > 0) { this.frozen -= dt; dt *= .06; } super.tick(dt); if (this.over) return; wind.value += dt; this.crowdHeat = Math.max(0, this.crowdHeat - dt * .38); cheering.value = damp(cheering.value, this.crowdHeat, 6, dt); this.power = Math.max(0, this.power - dt * .8); for (const a of this.cast) a.update(dt); this.moveCam(dt); }
   // Input. A key or an old phone without sensors sends a plain tap, which counts as a decent medium swing.
   gesture(p, m = { g: 'tap' }) {
     const per = this.people.find(q => q.p === p); if (!per) return; const pad = this.ui(p).pad || {};
     if (m.key && pad.mode !== 'hold') { if (m.g === 'hold' && pad.mode !== 'box') m = { g: 'tap' }; else if (m.g === 'hold') { per.keyAt = this.t; return; } else if (pad.mode === 'box') { if (this.t - per.keyAt < .22) m = { g: 'tap', d: p.steer || pick([-1, 1]) }; else return; } else return; }
-    if (m.g === 'hold') per.heldAt = this.t; const rough = m.g === 'drop' && (m.key || !m.p) ? clamp((this.t - (per.heldAt ?? this.t)) / 1.3) : null;
-    // How hard: 0 a nudge, 1 all you've got.
-    const s = { kind: m.g === 'tap' ? 'swing' : m.g, raw: m.p ?? 0, p: m.p != null && rough == null ? clamp((m.p - (pad.soft ? .02 : .2)) / (pad.soft ? .55 : .85)) : rough ?? .62, w: Math.abs(m.w || 0) < .12 ? 0 : m.w, d: m.d || 0, v: m.v || 0, ago: (m.ago || 0) / 1000 + (p.link ? .035 : 0), tap: m.g === 'tap', held: m.g === 'drop' || p.held || m.key };
-    if (s.kind === 'swing') this.power = Math.max(this.power, s.p); this.input(per, s);
+    if (m.g === 'hold') per.heldAt = this.t; const key = m.g === 'drop' && m.key, ago = (m.ago || 0) / 1000 + (p.link ? .012 : 0);
+    // How hard: 0 a nudge, 1 all you've got. A drawn-back stroke already says so; a swing is measured by its speed.
+    // at: the moment on the game's clock that the player was looking at when they swung, allowing for the TV's own delay.
+    const s = { kind: m.g === 'tap' ? 'swing' : m.g, p: key ? this.drawn(per) : m.g === 'drop' ? m.p ?? 0 : m.p != null ? clamp((m.p - .22) / .8) : .62, w: m.w || 0, d: m.d || 0, v: m.v || 0, tap: m.g === 'tap', at: this.t - ago - this.lag(per) };
+    if (s.kind === 'swing') { this.power = Math.max(this.power, s.p); if (this.tuning) return this.tuning(per, this.t - ago); } if (this.tuning) return; this.input(per, s);
+  }
+  /** How far back the club or arm is right now. A held key draws back steadily. */
+  drawn(per) { const p = per.p; return p?.back != null ? p.back : p?.held && !p.link ? clamp((this.t - (per.heldAt ?? this.t)) / 1.5) : 0; }
+
+  // --- the TV's delay. Most sets show the picture a tenth of a second late, which is the whole of a baseball swing. ---
+  lagKey(per) { return per.p?.link ? per.p.pid : 'keys'; }
+  lag(per) { return per.p ? LAG[this.lagKey(per)] ?? (per.p.link ? LAG.tv ?? .09 : .03) : 0; }
+  /** Every honest swing nudges the estimate, so it keeps itself right. */
+  learn(per, err) { if (!per.p || Math.abs(err) > .3) return; const E = per.errs ||= []; E.push(err); if (E.length > 9) E.shift(); if (E.length < 4) return; const m = [...E].sort((a, b) => a - b)[E.length >> 1]; if (Math.abs(m) < .02) return; per.lag0 ??= this.lag(per); this.setLag(per, clamp(this.lag(per) + m * .3, per.lag0 - .05, per.lag0 + .05)); per.errs = E.map(e => e - m * .3); }
+  /** What phones show during the warm-up. */
+  tuneUi(p) { return { ctl: 'sport', title: 'Warm-up', color: p.color, turn: 'tune', hint: 'Watch the TV. Swing your phone each time the ring closes on the ball.', pad: { mode: 'swing', icon: '⏱️', label: 'Swing on the beat', tip: 'This teaches the game how slow your TV is' } }; }
+  setLag(per, v) { LAG[this.lagKey(per)] = clamp(v, -.05, .35); if (per.p?.link) LAG.tv = LAG[this.lagKey(per)]; try { localStorage.cqLag = JSON.stringify(LAG); } catch {} }
+  /** A few beats to swing along to. Teaches the closing ring and measures the delay at the same time. */
+  *tune(force) { this.wantTune = false;
+    const who = this.people.filter(q => q.p?.link && (force || LAG[this.lagKey(q)] == null)); if (!who.length) return; const { say, sfx } = this.ctx, BEATS = 7, GAP = 1.15, hits = new Map(who.map(q => [q, []]));
+    const el = Object.assign(document.createElement('div'), { id: 'tune', innerHTML: `<b>Warm-up</b><p>Swing your phone each time the ring closes on the ball</p><div class="tn"><i></i><u></u></div><div class="tr">${who.map(q => `<span style="--c:${q.color}">${q.name}<em></em></span>`).join('')}</div>` }); document.getElementById('stage').append(el); this.tuneEl = el; const ring = el.querySelector('i'), dot = el.querySelector('u'), out = [...el.querySelectorAll('em')];
+    say('Quick warm up. Swing each time the ring closes on the ball.'); const t0 = this.t + 3.4; let last = -1; this.tuning = (per, t) => { const L = hits.get(per); if (!L) return; const n = Math.round((t - .08 - t0) / GAP), e = t - t0 - n * GAP; if (n < 0 || n >= BEATS || L[n] != null || Math.abs(e - .08) > .42) return; L[n] = e; out[who.indexOf(per)].textContent += '●'; if (per.p) this.ctx.fx(per.p, 'hit'); };
+    yield () => { const x = (this.t - t0) / GAP, n = Math.floor(x), k = 1 - (x - n); ring.style.transform = `scale(${1 + k * 2.6})`; ring.style.opacity = clamp(1.25 - k); dot.style.transform = `scale(${1 + Math.max(0, (k - .8) * 1.4)})`; if (n > last) { last = n; if (n >= 0 && n < BEATS) sfx('pop'); } return x > BEATS - .35; };
+    this.tuning = null; for (const [q, L] of hits) { const e = L.filter((v, n) => v != null && n > 0).sort((a, b) => a - b); if (e.length >= 3) this.setLag(q, e[e.length >> 1]); } const ok = [...hits.values()].some(L => L.filter(v => v != null).length >= 3); el.querySelector('p').textContent = ok ? 'Timing set. The game now knows your TV.' : 'No swings felt. Tapping the phone works too.'; if (ok) { sfx('star'); say('Timing set!'); } yield 1.5; el.remove(); this.tuneEl = null;
+  }
+
+  // --- telling players what they just did ---
+  /** e: timing in windows, -1 the earliest that still works, 1 the latest. */
+  timing(per, e, text, good = Math.abs(e) < .3) {
+    const g = document.createElement('div'); g.className = 'timing'; g.style.setProperty('--c', per.color); g.innerHTML = `<b class="${good ? 'good' : Math.abs(e) > 1 ? 'bad' : ''}"></b><div><i style="left:${50 + clamp(e, -1.35, 1.35) * 35}%"></i></div><span><em>Early</em><em>Late</em></span>`; g.firstChild.textContent = text; document.querySelectorAll('.timing').forEach(o => o.remove()); document.getElementById('stage').append(g); setTimeout(() => g.remove(), 2300);
+  }
+  /** The same card without the timing bar. */
+  note(per, text, detail, good = true) { const g = document.createElement('div'); g.className = 'timing'; g.style.setProperty('--c', per.color); g.append(Object.assign(document.createElement('b'), { textContent: text, className: good ? 'good' : '' }), Object.assign(document.createElement('p'), { textContent: detail })); document.querySelectorAll('.timing').forEach(o => o.remove()); document.getElementById('stage').append(g); setTimeout(() => g.remove(), 2300); }
+  /** Freeze for a blink when something is struck well. */
+  hitch(s = .07) { this.frozen = s; }
+  /** Hold the racket or bat the way the phone is held. */
+  mirror(a, base, { hands = [.26, .2, .14], twist = .4, k = 1, yaw = 0 } = {}) {
+    const v = a.per.p?.vec; if (!v) return base; const r = a.root.rotation.y - yaw, c = Math.cos(r), s = Math.sin(r), flip = a.far ? -1 : 1, X = v[0] * flip, Z = -v[2] * flip, d = [X * c - Z * s, v[1], X * s + Z * c];
+    const mix = (x, y) => x + (y - x) * k; return { ...base, tl: base.tl.map((q, i) => mix(q, d[i])), R: [base.R[0] + d[0] * hands[0] * k, base.R[1] + d[1] * hands[1] * k, base.R[2] + d[2] * hands[2] * k], tw: [base.tw[0] - d[0] * twist * .4 * k, base.tw[1] - d[0] * twist * k] };
   }
   input() {}
-  gauge(on, mark = null, live = this.power) { let g = document.getElementById('gauge'); if (!on) return g?.remove(); if (!g) { g = Object.assign(document.createElement('div'), { id: 'gauge', innerHTML: '<i></i><b></b>' }); document.getElementById('stage').append(g); } g.children[0].style.transform = `scaleY(${clamp(live)})`; g.children[1].hidden = mark == null; if (mark != null) g.children[1].style.bottom = clamp(mark) * 100 + '%'; }
+  gauge(on, mark = null, live = this.power) { let g = document.getElementById('gauge'); if (!on) return g?.remove(); if (!g) { g = Object.assign(document.createElement('div'), { id: 'gauge', innerHTML: '<i></i><b></b>' }); document.getElementById('stage').append(g); } g.children[0].style.transform = `scaleY(${clamp(live * .88)})`; g.classList.toggle('on', mark != null && Math.abs(live - mark) < .05); g.children[1].hidden = mark == null; if (mark != null) g.children[1].style.bottom = clamp(mark) * 88 + '%'; }
   dot(per) { return `<i style="background:${per.color}"></i>${per.name}`; }
   tag(per) { return per.p ? per.name : `${per.name} (${LEVEL[this.level]})`; }
+  /** Skill points for each character and sport. They drift towards how well you just played, so they fall as well as rise. 1000 makes you a pro. */
+  skill(per, id, perf, line) { if (!per.p) return line; const k = `skill/${id}/${per.who}`, was = book[k]?.value || 0, now = Math.max(0, Math.round(was + clamp((perf * [900, 1600, 2400][this.level] - was) * .22, -120, 420))); book[k] = { value: now }; keep(); const pro = was < 1000 && now >= 1000; return `${line} · Skill ${now} (${now >= was ? '+' : '−'}${Math.abs(now - was)})${pro ? ' · You’re a pro!' : now >= 1000 ? ' ⭐' : ''}`; }
   /** End of the game: who won, a line for everyone, and back to the results screen. */
-  *wrap(icon, title, sub, lines) { this.gauge(false); yield 3.2; this.ctx.sfx('win'); this.ctx.finish(icon, title, { sub, lines: new Map(this.people.map((q, i) => [q.p, lines[i]])) }); }
-  dispose() { this.gauge(false); super.dispose(); }
+  *wrap(icon, title, sub, lines, id, perf) { if (id) lines = lines.map((l, i) => this.skill(this.people[i], id, clamp(perf[i], 0, 1), l)); this.gauge(false); yield 3.2; this.ctx.sfx('win'); this.ctx.finish(icon, title, { sub, lines: new Map(this.people.map((q, i) => [q.p, lines[i]])) }); }
+  dispose() { this.gauge(false); this.tuneEl?.remove(); document.querySelectorAll('.timing').forEach(o => o.remove()); super.dispose(); }
+}
+/** The "swing now" sign: a ring in the air that closes on the spot where the ball will be, and turns green when it is time. */
+export class Cue {
+  constructor(scene, r = .2) {
+    const ring = (a, b, o) => { const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 48), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: o, depthTest: false, depthWrite: false, fog: false })); m.renderOrder = 9; m.visible = false; scene.add(m); return m; };
+    this.r = r; this.spot = ring(r * .9, r, .9); this.close = ring(r * .92, r * 1.04, .95);
+  }
+  /** left: seconds until the ball is there. win: how early or late still works. */
+  show(pos, left, win, cam, size = 1) {
+    const on = left < 1.1 && left > -win * 1.2; this.spot.visible = this.close.visible = on; if (!on) return; const hot = Math.abs(left) < win * .45, k = clamp(1.4 - left * 1.3);
+    for (const m of [this.spot, this.close]) { m.position.copy(pos); m.quaternion.copy(cam.quaternion); m.material.color.set(hot ? '#7dff6a' : '#fff36b'); } this.spot.scale.setScalar(size); this.close.scale.setScalar(size * (1 + Math.max(0, left) * 4)); this.spot.material.opacity = k * .75; this.close.material.opacity = k;
+  }
+  hide() { this.spot.visible = this.close.visible = false; }
 }
 Object.assign(Sport, { KIT });

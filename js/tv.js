@@ -22,11 +22,11 @@ const MISSIONS = {
   space: { cls: Space, name: 'Star Patrol', icon: '🚀', color: '#9db8ff', text: 'One flies, one blasts. Stop Captain Grumble!', roles: [['pilot', '🧑‍🚀', 'Pilot'], ['gunner', '💥', 'Gunner']], hint: 'Pilot tilts the phone to fly. Gunners point theirs at the TV.' },
   dino: { cls: Dino, name: 'Dino Ride', icon: '🦖', color: '#8fe08a', text: 'Hop on a dinosaur and outrun the volcano!', roles: [['driver', '🦖', 'Driver'], ['feeder', '🍉', 'Fruit tosser']], hint: 'Pick your dinosaur on a phone. Get ready to jump and duck for real!' },
   battle: { cls: Battle, name: 'Monster Arena', icon: '⚡', color: '#ffb38a', text: 'Shake, swing and befriend wild monsters!', roles: null, hint: 'Pick your monster on your phone!' },
-  tennis: { file: 'tennis', name: 'Tennis', icon: '🎾', color: '#d7ec5a', hint: 'Swing your phone like a racket. Early pulls the ball across, late pushes it wide.', len: [['1', '1 game'], ['2', 'First to 2'], ['3', 'First to 3']] },
-  bowling: { file: 'bowling', name: 'Bowling', icon: '🎳', color: '#ff9ec0', hint: 'Line it up, hold the pad, swing your arm and let go. Twist your wrist to hook it.', len: [['3', '3 frames'], ['5', '5 frames'], ['10', '10 frames']] },
-  golf: { file: 'golf', name: 'Golf', icon: '⛳', color: '#8fdc9a', hint: 'Grip the pad and swing. Match the mark on the power bar, and keep your wrists straight.', len: [['1', '1 hole'], ['3', '3 holes']] },
-  baseball: { file: 'baseball', name: 'Baseball', icon: '⚾', color: '#ffc68a', hint: 'Bat and pitch with the same swing. Wait for a good one!', len: [['derby', 'Home run derby'], ['1', '1 inning'], ['3', '3 innings']] },
-  boxing: { file: 'boxing', name: 'Boxing', icon: '🥊', color: '#ff9384', hint: 'Punch with the phone. Hold your thumb down to guard, lean to dodge.', len: [['1', '1 round'], ['3', '3 rounds']] },
+  tennis: { file: 'tennis', name: 'Tennis', icon: '🎾', color: '#d7ec5a', hint: 'Swing as the ring closes on the ball. Your timing steers it, your speed drives it.', len: [['1', '1 game'], ['2', 'First to 2'], ['3', 'First to 3']] },
+  bowling: { file: 'bowling', name: 'Bowling', icon: '🎳', color: '#ff9ec0', hint: 'Line up the dots, hold the pad, swing your arm and let go. Turn your wrist to hook it.', len: [['3', '3 frames'], ['5', '5 frames'], ['10', '10 frames']] },
+  golf: { file: 'golf', name: 'Golf', icon: '⛳', color: '#8fdc9a', hint: 'Point the phone at the floor. Draw back to the mark on the bar, then swing through.', len: [['1', '1 hole'], ['3', '3 holes']] },
+  baseball: { file: 'baseball', name: 'Baseball', icon: '⚾', color: '#ffc68a', hint: 'Hold the phone up like a bat. Swing as the ring closes, and let the wild ones go.', len: [['derby', 'Home run derby'], ['1', '1 inning'], ['3', '3 innings']] },
+  boxing: { file: 'boxing', name: 'Boxing', icon: '🥊', color: '#ff9384', hint: 'Punch with the phone. When a ring closes on their glove, guard with your thumb or lean.', len: [['1', '1 round'], ['3', '3 rounds']] },
 };
 const sporty = () => !!MISSIONS[G.pick]?.file, sport = (() => { try { return { level: '1', len: {}, ...JSON.parse(localStorage.cqSport || '{}') }; } catch { return { level: '1', len: {} }; } })(), LEVELS = [['0', 'Friendly'], ['1', 'Pro'], ['2', 'Champion']];
 const lengthOf = id => sport.len[id] || MISSIONS[id].len[id === 'bowling' || id === 'golf' || id === 'tennis' ? 1 : 0][0], saveSport = () => { try { localStorage.cqSport = JSON.stringify(sport); } catch {} }; const castPic = id => `assets/portraits/cast_${id}.webp`;
@@ -90,8 +90,8 @@ const num = (v, lo = -1, hi = 1) => clamp(Number(v) || 0, lo, hi);
 function onMessage(p, m) {
   p.seen = performance.now(); if (p.away) { p.away = false; p.sent = ''; draw(); }
   if (m.t === 'ping') p.link?.send({ t: 'pong' });
-  else if (m.t === 'i') { [p.tst, p.tcl, p.tax, p.tay] = [num(m.s), num(m.c), num(m.x), num(m.y)]; p.fire = p.held = !!m.f; p.energy = num(m.e, 0); p.up = num(m.u); }
-  else if (m.t === 'g') { if (p.little) p.burst = .5; if (G.state === 'play' && !G.paused && !p.waiting) G.mission?.gesture(p, { g: ['tap', 'swing', 'hold', 'drop', 'cancel'].includes(m.g) ? m.g : 'tap', ...(m.p != null ? { p: num(m.p, 0, 1.6), w: num(m.w), d: num(m.d), v: num(m.v), ago: num(m.ago, 0, 400) } : { d: num(m.d) }) }); }
+  else if (m.t === 'i') { [p.tst, p.tcl, p.tax, p.tay] = [num(m.s), num(m.c), num(m.x), num(m.y)]; p.fire = p.held = !!m.f; p.energy = num(m.e, 0); p.up = num(m.u); p.vec = Array.isArray(m.v) && m.v.length === 3 ? m.v.map(v => num(v)) : null; p.back = m.a == null ? null : num(m.a, 0, 1.3); p.twist = num(m.w); }
+  else if (m.t === 'g') { if (p.little) p.burst = .5; if (G.state === 'play' && !G.paused && !p.waiting) G.mission?.gesture(p, { g: ['tap', 'swing', 'start', 'hold', 'drop', 'cancel'].includes(m.g) ? m.g : 'tap', ...(m.p != null ? { p: num(m.p, 0, 1.6), w: num(m.w), d: num(m.d), v: num(m.v), ago: num(m.ago, 0, 400) } : { d: num(m.d), ago: num(m.ago, 0, 400) }) }); }
   else if (m.t === 'do') act(p, m.a, m.v);
 }
 function act(p, a, v) {
@@ -107,8 +107,10 @@ function act(p, a, v) {
   else if (a === 'book' && G.state === 'lobby') book();
   else if (a === 'page' && G.state === 'book' && DEX[v]) page(v);
   else if (a === 'go' && G.state === 'setup') play();
+  else if (a === 'rematch' && G.state === 'results' && sporty()) { G.state = 'setup'; play(); }
   else if (a === 'back' && (G.state === 'setup' || G.state === 'results' || G.state === 'book')) lobby();
   else if (a === 'quit' && G.state === 'play') lobby();
+  else if (a === 'retune' && G.state === 'play' && G.mission) G.mission.wantTune = true;
   else if (a === 'swap' && G.state === 'play') swapSeats();
   else if (G.state === 'play' && G.mission && !p.waiting) G.mission.action(p, a, v);
   draw();
@@ -121,10 +123,10 @@ function uiFor(p) {
   if (G.state === 'lobby') return { ...base, little: p.little, s: 'lobby', book: `${found()} of ${ROSTER.length}`, avatars: AVATARS.map(a => [a, G.players.some(q => q !== p && q.avatar === a)]), missions: Object.entries(MISSIONS).map(([id, m]) => ({ id, icon: m.icon, name: m.name, color: m.color, sport: !!m.file })) };
   if (G.state === 'book') return { ...base, s: 'book', count: `${found()} of ${ROSTER.length}`, page: G.page, dex: ROSTER.map(m => owned(m.id) ? [m.id, m.name, portrait(m.id, shiny(m.id))] : [m.id, '', portrait(m.id)]) };
   if (G.state === 'setup') { const M = MISSIONS[G.pick]; return { ...base, s: 'setup', name: M.name, icon: M.icon, groups: [
-    M.file && { a: 'who', label: 'Who are you?', on: p.who, opts: CAST.filter(c => !G.players.some(q => q !== p && q.who === c.id)).map(c => [c.id, '', c.name, castPic(c.id)]) }, M.file && { a: 'len', label: 'How long?', on: lengthOf(G.pick), opts: M.len.map(([k, n]) => [k, M.icon, n]) }, M.file && G.pick !== 'golf' && { a: 'level', label: 'How good are the computer players?', on: sport.level, opts: LEVELS.map(([k, n], i) => [k, '🙂😎🏆'.match(/./gu)[i], n]) }, M.roles && { a: 'role', label: 'Your job', on: p.role, opts: M.roles }, G.pick === 'dino' && { a: 'dino', label: 'Our dinosaur', on: G.dino, opts: Object.entries(DINOS).map(([k, d]) => [k, d.icon, d.name]) }, G.pick === 'battle' && { a: 'monster', label: 'Your monster', on: p.monster, opts: ROSTER.filter(m => owned(m.id)).map(m => [m.id, m.shot, m.name, portrait(m.id, shiny(m.id))]) }].filter(Boolean) }; }
+    M.file && { a: 'who', label: 'Who are you?', on: p.who, opts: CAST.filter(c => !G.players.some(q => q !== p && q.who === c.id)).map(c => [c.id, '', c.name, castPic(c.id)]) }, M.file && { a: 'len', label: 'How long?', on: lengthOf(G.pick), opts: M.len.map(([k, n]) => [k, M.icon, n]) }, M.file && G.pick !== 'golf' && { a: 'level', label: 'How hard?', on: sport.level, opts: LEVELS.map(([k, n], i) => [k, '🙂😎🏆'.match(/./gu)[i], n]) }, M.roles && { a: 'role', label: 'Your job', on: p.role, opts: M.roles }, G.pick === 'dino' && { a: 'dino', label: 'Our dinosaur', on: G.dino, opts: Object.entries(DINOS).map(([k, d]) => [k, d.icon, d.name]) }, G.pick === 'battle' && { a: 'monster', label: 'Your monster', on: p.monster, opts: ROSTER.filter(m => owned(m.id)).map(m => [m.id, m.shot, m.name, portrait(m.id, shiny(m.id))]) }].filter(Boolean) }; }
   if (G.state === 'results') return { ...base, s: 'results', icon: G.last.icon, stars: p.stars, title: G.last.title, sub: G.last.lines?.get(p) || G.last.sub || '' };
   if (p.waiting) return { ...base, s: 'play', ctl: 'wait', msg: 'You can join the next game. Cheer them on!' };
-  const m = G.mission; let u = m.ui(p), prompt = m.prompt ? { g: m.prompt.g, label: m.prompt.label, icon: m.prompt.icon } : u.prompt;
+  const m = G.mission; let u = m.tuning ? m.tuneUi(p) : m.ui(p), prompt = m.prompt ? { g: m.prompt.g, label: m.prompt.label, icon: m.prompt.icon } : u.prompt;
   if (kid) { const [icon, auto] = { space: ['💥', 'pew'], dino: ['🍉', 'toss'], battle: [p.b?.m.M.shot, ''] }[G.pick] || [MISSIONS[G.pick].icon, '']; u = { ctl: 'little', icon, auto, color: u.color }; if (!m.prompt) prompt = null; }
   if (prompt && m.prompt && m.prompt.g !== 'shake' && m.did?.has(p)) prompt = { g: 'done', label: 'Great!', icon: '✅' };
   return { ...base, s: 'play', swap: !!MISSIONS[G.pick].roles && G.players.filter(q => !q.little).length > 1, ...u, prompt: prompt || null, meter: m.prompt?.frac != null ? +m.prompt.frac.toFixed(2) : u.meter != null ? +u.meter.toFixed(2) : null };

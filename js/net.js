@@ -44,7 +44,7 @@ export function hostRoom(handlers) {
 
 /** Phone side. handlers: open(), lost(reason), message(data). Keeps retrying until stop(). */
 export function joinRoom(code, hello, handlers) {
-  let peer, conn, timer, stopped = false, lastHeard = 0, attempt = 0;
+  let peer, conn, timer, stopped = false, lastHeard = 0, attempt = 0, asked = 0, trip = 30;
   const retry = why => {
     if (stopped) return;
     clearTimeout(timer); handlers.lost(why);
@@ -60,7 +60,7 @@ export function joinRoom(code, hello, handlers) {
       if (p !== peer) return;
       const c = conn = p.connect(PREFIX + code, { serialization: 'json', reliable: true });
       c.on('open', () => { clearTimeout(timer); attempt = 0; lastHeard = Date.now(); c.send({ t: 'hello', ...hello() }); handlers.open(); });
-      c.on('data', m => { lastHeard = Date.now(); handlers.message(m); });
+      c.on('data', m => { lastHeard = Date.now(); if (m?.t === 'pong' && asked) { trip += (Math.min(300, performance.now() - asked) - trip) * .35; asked = 0; } handlers.message(m); });
       c.on('close', () => c === conn && retry('closed'));
     });
     p.on('error', e => p === peer && retry(e.type));
@@ -68,8 +68,8 @@ export function joinRoom(code, hello, handlers) {
   start();
   const beat = setInterval(() => {
     if (!conn?.open) return;
-    conn.send({ t: 'ping' });
+    asked = performance.now(); conn.send({ t: 'ping' });
     if (Date.now() - lastHeard > 7000) retry('silent');
   }, 1500);
-  return { send: m => { if (conn?.open && conn.dataChannel?.bufferedAmount < 20000) conn.send(m); }, stop() { stopped = true; clearInterval(beat); clearTimeout(timer); peer?.destroy(); } };
+  return { /** ms for a message to reach the TV */ get delay() { return trip / 2; }, send: m => { if (conn?.open && conn.dataChannel?.bufferedAmount < 20000) conn.send(m); }, stop() { stopped = true; clearInterval(beat); clearTimeout(timer); peer?.destroy(); } };
 }

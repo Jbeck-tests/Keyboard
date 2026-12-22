@@ -1,12 +1,12 @@
 // Tennis. You run by yourself; when and how you swing decides everything else.
-import { Sport, THREE, V, clamp, lerp, rand, pick, group, hud, extra, Trail, Crowd, stand, plane, groundMat, box, std, sign, ball, outdoors, wins } from './common.js';
+import { Sport, THREE, V, clamp, lerp, rand, pick, group, hud, extra, Trail, Cue, Crowd, stand, plane, groundMat, box, std, sign, ball, outdoors, wins } from './common.js';
 import { TennisScore } from './rules.js';
 import { TENNIS, FOREHAND, BACKHAND, TOSS, SERVE, racket } from './moves.js';
 import { mixPose } from './athlete.js';
 
 export const load = () => extra(['leafy_grass', 'red_sand']);
-const LEN = 11.885, SVC = 6.4, NET = .95, R = .045, G = 9.81, gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;
-const AI = [{ off: .12, run: 4.6, pow: [.15, .45], brain: .2, serve: .11 }, { off: .085, run: 5.4, pow: [.3, .75], brain: .55, serve: .075 }, { off: .055, run: 6.3, pow: [.5, 1], brain: .9, serve: .045 }], WINDOW = [.17, .14, .115], RUN = 5.9;
+const LEN = 11.885, SVC = 6.4, NET = .95, R = .045, G = 9.81, v0 = V(), gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;
+const AI = [{ off: .12, run: 4.6, pow: [.15, .45], brain: .2, serve: .11 }, { off: .085, run: 5.4, pow: [.3, .75], brain: .55, serve: .075 }, { off: .055, run: 6.3, pow: [.5, 1], brain: .9, serve: .045 }], WINDOW = [.17, .14, .115], HUMAN = [.23, .185, .15], SERVE_AT = .92, RUN = 5.9;
 
 export default class Tennis extends Sport {
   static music = 'sports';
@@ -15,9 +15,15 @@ export default class Tennis extends Sport {
     if (P.length === 1) sides[1].push(this.bot()); if (P.length === 3) { sides[1].push(this.bot()); }
     this.double = sides[0].length > 1; this.W = this.double ? 5.485 : 4.115; this.score = new TennisScore(+this.len);
     this.#court(); this.sides = sides.map((s, i) => s.map((per, j) => { const a = this.athlete(per, { tool: racket(per.color), lite: i === 1 && !per.p, shorts: i ? '#23304f' : '#2b3650' }); a.side = i; a.idx = j; a.dir = i ? 1 : -1; a.root.rotation.y = i ? Math.PI : 0; a.at = a.root.position; a.hold(TENNIS); a.ai = AI[this.level]; a.at.set(this.#homeX(a), 0, -a.dir * 12.4); return a; }));
-    this.ball = ball(R * 1.35, '#d9f13c', { rough: .85, draw: x => { x.strokeStyle = '#f6f9e6'; x.lineWidth = 9; x.beginPath(); for (let i = 0; i <= 512; i += 8) x.lineTo(i, 128 + Math.sin(i / 512 * Math.PI * 4) * 62); x.stroke(); } }); this.scene.add(this.ball); this.trail = new Trail(this.scene, '#eaff7a', .045); this.b = null; this.ring = new THREE.Mesh(new THREE.RingGeometry(.2, .27, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff36b', transparent: true, opacity: 0, depthWrite: false })); this.ring.position.y = .02; this.scene.add(this.ring);
+    this.ball = ball(R * 1.35, '#d9f13c', { rough: .85, draw: x => { x.strokeStyle = '#f6f9e6'; x.lineWidth = 9; x.beginPath(); for (let i = 0; i <= 512; i += 8) x.lineTo(i, 128 + Math.sin(i / 512 * Math.PI * 4) * 62); x.stroke(); } }); this.scene.add(this.ball); this.trail = new Trail(this.scene, '#eaff7a', .045); this.b = null; this.ring = new THREE.Mesh(new THREE.RingGeometry(.2, .27, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff36b', transparent: true, opacity: 0, depthWrite: false })); this.ring.position.y = .02; this.scene.add(this.ring); this.cue = new Cue(this.scene, .24); this.sides[1].forEach(a => { a.far = true; });
     this.cam([0, 5.1, 21.5], [0, .4, 1], { cut: true, fov: 38 }); this.#board();
   }
+  /** Long rallies build: the ball comes back faster and there is less room for error, so somebody cracks. */
+  get heat() { return this.phase === 'rally' ? clamp((this.rally - 3) / (this.double ? 9 : 13)) : 0; }
+  get window() { return HUMAN[this.level] * (1 - this.heat * .5); }
+  /** Close behind the player when the far side is the computer; from further back through a longer lens when people play each other, so both are a fair size. */
+  #watch(x, k = 2.6) { if (this.sides[1].some(a => a.per.human)) return this.cam([clamp(x * .15, -.9, .9), 8.6, 33], [clamp(x * .12, -.8, .8), .2, .6], { k: 2, fov: 25 }); const N = this.sides[0], m = N.reduce((s, a) => s + a.at.x, 0) / N.length, wide = N.length > 1, z = Math.max(12, ...N.map(a => a.at.z)); this.cam([clamp(m * .72 + x * .06, -4.4, 4.4), wide ? 4.5 : 3.9, z + (wide ? 8.2 : 7.4)], [clamp(m * .62 + x * .08, -3.8, 3.8), .35, z - 10], { k, fov: 41 }); }
+  pace(a) { return (a.per.human ? RUN : a.ai.run) * (this.double ? .74 : 1); }
   #homeX(a) { return this.sides?.[a.side].length > 1 || this.double ? (a.idx ? 1 : -1) * 2.4 * -a.dir : 0; }
   #court() {
     const s = this.scene; outdoors(this, { sun: [-26, 40, 20], area: 25, exposure: 1.12, power: 3.7 });
@@ -36,15 +42,15 @@ export default class Tennis extends Sport {
   #board() { const [a, b] = this.sides, S = this.score, n = S.names(), row = (s, i) => `<tr${S.server === i ? ' class="now"' : ''}><td class="n">${s.map(q => this.dot(q.per)).join(' ')}${S.server === i ? ' 🎾' : ''}</td><td>${S.games[i]}</td><td class="hot">${n[i]}</td></tr>`; hud.board(`<table>${row(a, 0)}${row(b, 1)}</table>`); }
 
   *script() {
-    const { say, sfx } = this.ctx; hud.callout('TENNIS', this.sides.map(s => s.map(a => a.per.name).join(' & ')).join('  v  ')); say(`${this.sides.map(s => s.map(a => a.per.name).join(' and ')).join(' versus ')}. ${this.score.games.length && 'First to ' + this.len + (this.len === '1' ? ' game.' : ' games.')}`); this.cam([-9, 3.2, 17], [0, 1, 4], { cut: true, fov: 40 }); yield .1; this.cam([0, 5.1, 21.5], [0, .4, 1], { k: 1.1, fov: 38 }); yield 3.2;
+    yield* this.tune(); const { say, sfx } = this.ctx; hud.callout('TENNIS', this.sides.map(s => s.map(a => a.per.name).join(' & ')).join('  v  ')); say(`${this.sides.map(s => s.map(a => a.per.name).join(' and ')).join(' versus ')}. ${this.score.games.length && 'First to ' + this.len + (this.len === '1' ? ' game.' : ' games.')}`); this.cam([-9, 3.2, 17], [0, 1, 4], { cut: true, fov: 40 }); yield .1; this.#watch(0, 1.1); yield 3.2;
     for (;;) {
-      const S = this.score; this.fault = 0; let won = null;
+      if (this.wantTune) yield* this.tune(true); const S = this.score; this.fault = 0; let won = null;
       while (won == null) { yield* this.#serve(); yield () => this.point != null; if (this.point === 'fault') { this.fault++; sfx('aww'); if (this.fault > 1) { won = 1 - S.server; hud.callout('DOUBLE FAULT', '', 1.5); say('Double fault.'); } else { hud.callout('FAULT', this.why, 1.2); say('Fault.'); } yield 1.1; } else won = this.point; }
       const hit = this.last, rally = this.rally; if (this.why && this.fault < 2) hud.callout(this.why, rally > 5 ? `${rally} shot rally!` : '', 1.5); this.cheer(clamp(.4 + rally * .1), rally > 3 ? 'cheer' : 'clap'); for (const s of [0, 1]) for (const a of this.sides[s]) this.mood(a, s === won); yield 1.5;
-      const r = S.point(won); this.#board(); if (r === 'match') break; if (r === 'game') { hud.callout(`GAME ${this.#names(won)}`, `${S.games[0]} – ${S.games[1]}`, 2.2); say(`Game, ${this.#names(won)}. ${S.games[won]} games to ${S.games[1 - won]}.`); yield 2.4; } else { const call = S.call(), mp = [0, 1].find(i => S.onPoint(i) === 'match'); say(call + (mp != null ? `. Match point, ${this.#names(mp)}.` : '.')); if (mp != null) hud.callout('MATCH POINT', this.#names(mp), 1.4); yield 1; }
+      (this.took ||= [0, 0])[won]++; const r = S.point(won); this.#board(); if (r === 'match') break; if (r === 'game') { hud.callout(`GAME ${this.#names(won)}`, `${S.games[0]} – ${S.games[1]}`, 2.2); say(`Game, ${this.#names(won)}. ${S.games[won]} games to ${S.games[1 - won]}.`); yield 2.4; } else { const call = S.call(), mp = [0, 1].find(i => S.onPoint(i) === 'match'); say(call + (mp != null ? `. Match point, ${this.#names(mp)}.` : '.')); if (mp != null) hud.callout('MATCH POINT', this.#names(mp), 1.4); yield 1; }
     }
     const w = this.score.winner; hud.callout('GAME, SET, MATCH!', this.#names(w), 4); say(`Game, set and match, ${this.#names(w)}!`); this.cheer(1); this.sides[w].forEach(a => this.mood(a, true)); const a = this.sides[w][0]; this.cam([a.at.x + 1.6 * -a.dir * .6, 1.7, a.at.z + a.dir * 3.4], [a.at.x, 1.25, a.at.z], { k: 2.2, fov: 40 });
-    if (this.people.length === 1) wins('tennis', w === 0); const g = this.score.games; yield* this.wrap('🏆', `${this.#names(w)} ${this.sides[w].length > 1 ? 'win' : 'wins'}!`, `${Math.max(...g)} – ${Math.min(...g)} in games`, this.people.map(q => this.sides[w].some(s => s.per === q) ? 'Winner!' : 'So close!'));
+    if (this.people.length === 1) wins('tennis', w === 0); const g = this.score.games; yield* this.wrap('🏆', `${this.#names(w)} ${this.sides[w].length > 1 ? 'win' : 'wins'}!`, `${Math.max(...g)} – ${Math.min(...g)} in games`, this.people.map(q => this.sides[w].some(s => s.per === q) ? 'Winner!' : 'So close!'), 'tennis', this.people.map(q => (this.took[+this.sides[1].some(s => s.per === q)] / (this.took[0] + this.took[1]) - .15) / .7));
   }
   #names(i) { return this.sides[i].map(a => a.per.name).join(' & '); }
 
@@ -52,7 +58,7 @@ export default class Tennis extends Sport {
   *#serve() {
     const S = this.score, side = S.server, team = this.sides[side], a = this.server = team[(S.games[0] + S.games[1] >> 1) % team.length], left = S.left, o = 1 - side; this.point = null; this.rally = 0; this.phase = 'ready'; this.b = null; this.plan = null; this.ball.visible = false; this.trail.clear(); this.ring.material.opacity = 0;
     a.goal = V((left ? -1 : 1) * -a.dir * 1.0, 0, -a.dir * 12.15); for (const q of team) if (q !== a) q.goal = V((left ? 1 : -1) * -a.dir * 2.2, 0, -a.dir * 4.2); const rx = (left ? -1 : 1) * a.dir * -2.9; this.sides[o].forEach((q, i, l) => { const mine = l.length < 2 || i === (S.pts[0] + S.pts[1]) % 2; q.goal = V(mine ? -rx * 1.05 : rx * .75, 0, -q.dir * (mine ? 12.7 : 5)); }); this.serveBox = -Math.sign(rx);
-    yield () => [...team, ...this.sides[o]].every(q => !q.clip && q.at.distanceTo(q.goal) < .25); a.hold({ ...TENNIS, ...TOSS.keys[0][1] }, 8); this.phase = 'toss'; this.tossAt = null; this.serveAt = null; const t0 = this.t; const auto = () => !a.per.human; let aiErr = 0;
+    this.#watch(a.side ? 0 : a.goal.x, 2); yield () => [...team, ...this.sides[o]].every(q => !q.clip && q.at.distanceTo(q.goal) < .25); a.hold({ ...TENNIS, ...TOSS.keys[0][1] }, 8); this.phase = 'toss'; this.tossAt = null; this.serveAt = null; const t0 = this.t; const auto = () => !a.per.human; let aiErr = 0;
     yield () => { if (auto() && this.t - t0 > 1.1 && this.tossAt == null) { this.#toss(a); aiErr = gauss() * a.ai.serve; } return this.tossAt != null; };
     yield () => {
       const k = this.t - this.tossAt; if (auto() && k > .86 + aiErr && !this.serveAt) this.#strike(a, aiErr, rand(...a.ai.pow));
@@ -61,10 +67,10 @@ export default class Tennis extends Sport {
     if (this.tossAt == null) yield* this.#serve();
   }
   #toss(a) { this.tossAt = this.t; this.phase = 'strike'; a.play(TOSS); this.ctx.sfx('toss'); }
-  #strike(a, err, p) { this.serveAt = Math.max(this.t + .1, this.tossAt + .92 + clamp(err, -.14, .16)); this.hitting = { err, p }; a.play(SERVE, { rate: .16 / (this.serveAt - this.t) > 1.6 ? 1.6 : 1 }); this.ctx.sfx('swishbig'); }
+  #strike(a, err, p, w = 0) { this.serveAt = Math.max(this.t + .1, this.tossAt + SERVE_AT + clamp(err, -.14, .16)); this.hitting = { err, p, w }; if (!(a.clip?.c === SERVE)) a.play(SERVE, { rate: .16 / (this.serveAt - this.t) > 1.6 ? 1.6 : 1 }); this.ctx.sfx('swishbig'); }
   #launchServe(a) {
-    const { err, p, w = 0 } = this.hitting, from = a.at.clone().add(V(-a.dir * .22, 2.72, a.dir * .3)), e = Math.abs(err), v = lerp(19, 47, p), wide = clamp(-err / .11 + w * .7, -1, 1); this.phase = 'rally'; const bad = e > .15 || p > .93 && e > .09;
-    const to = V(this.serveBox * (2.05 + wide * 1.75 * this.serveBox * a.dir * -1), 0, a.dir * (bad ? SVC + rand(.4, 1.6) : 5.1 + p * .7)); this.#send(a, from, to, v, .1, true, bad && err < 0); this.ctx.sfx(p > .6 ? 'smash' : 'racket'); if (a.per.p) this.ctx.fx(a.per.p, 'hit'); this.speed = v; if (v > 36) hud.pop(this.camera, from, `${Math.round(v * 3.6)} km/h`, '#fff36b');
+    const { err, p, w = 0 } = this.hitting, from = a.at.clone().add(V(-a.dir * .22, 2.72, a.dir * .3)), e = Math.abs(err), v = lerp(19, 47, p), wide = clamp(-err / .11, -1, 1); this.phase = 'rally'; const H = a.per.human, q = err / (HUMAN[this.level] * .85), long = H && p > .88 && Math.abs(q) > .55, bad = H ? Math.abs(q) > 1 || long : e > .15 || p > .93 && e > .09; if (H) { this.learn(a.per, err); const kmh = `${Math.round(v * 3.6)} km/h`; this.timing(a.per, q, bad ? long ? 'Too hard, too loose' : q < 0 ? 'Too early' : 'Too late' : Math.abs(q) < .3 ? `Perfect! ${kmh}` : `${q < 0 ? 'Early' : 'Late'} · ${kmh}`); if (!bad && Math.abs(q) < .3) this.hitch(.05); }
+    const to = V(this.serveBox * (2.05 + wide * 1.75 * this.serveBox * a.dir * -1), 0, a.dir * (bad ? SVC + (H ? .8 : rand(.4, 1.6)) : 5.1 + p * .7)); this.#send(a, from, to, v, .1, true, bad && err < 0); this.ctx.sfx(p > .6 ? 'smash' : 'racket'); if (a.per.p) this.ctx.fx(a.per.p, 'hit'); this.speed = v; if (v > 36) hud.pop(this.camera, from, `${Math.round(v * 3.6)} km/h`, '#fff36b');
   }
 
   // --- the ball ------------------------------------------------------------------------------------------------------------
@@ -82,34 +88,45 @@ export default class Tennis extends Sport {
   /** Work out where the ball will be comfortable to hit and who should go. */
   #assign(side) {
     const b = this.b, q = { ...b, p: b.p.clone(), v: b.v.clone() }, opts = []; let t = 0, bounceAt = 0; while (t < 4 && q.n < 2 && !q.dead) { this.#fly(q, 1 / 120); t += 1 / 120; if (q.n === 1) { bounceAt ||= t; if (!this.first) this.first = q.p.clone(); if (Math.round(t * 120) % 3 === 0 && t > bounceAt + .1) opts.push({ t, p: q.p.clone(), y: q.p.y }); } } this.first = null; if (q.dead && !opts.length) return;
-    let best = null; for (const a of this.sides[side]) { const speed = a.per.human ? RUN : a.ai.run; for (const o of opts) { const x = a.dir * o.p.x * -1; /* to the player's own right */ const me = -a.dir * a.at.x, fore = x > me - .15, stance = V(o.p.x + a.dir * (fore ? 1 : -1) * (fore ? .82 : .72), 0, o.p.z - a.dir * .5), d = Math.hypot(stance.x - a.at.x, stance.z - a.at.z), late = d / speed + .3 - o.t, cost = Math.max(0, late) * 30 + Math.abs(o.y - 1) * 1.6 + d * .12 + o.t * .35 + (this.double && Math.sign(o.p.x) !== Math.sign(this.#homeX(a)) ? 1.2 : 0); if (!best || cost < best.cost) best = { cost, a, o, fore, stance, late }; } }
+    let best = null; for (const a of this.sides[side]) { const speed = this.pace(a); for (const o of opts) { const x = a.dir * o.p.x * -1; /* to the player's own right */ const me = -a.dir * a.at.x, fore = x > me - .15, stance = V(o.p.x + a.dir * (fore ? 1 : -1) * (fore ? .82 : .72), 0, o.p.z - a.dir * .5), d = Math.hypot(stance.x - a.at.x, stance.z - a.at.z), late = d / speed + .3 - o.t, cost = Math.max(0, late) * 30 + Math.abs(o.y - 1) * 1.6 + d * .12 + o.t * .35 + (this.double && Math.sign(o.p.x) !== Math.sign(this.#homeX(a)) ? 1.2 : 0); if (!best || cost < best.cost) best = { cost, a, o, fore, stance, late }; } }
     if (!best) return; const a = best.a; this.plan = { a, at: this.t + best.o.t, p: best.o.p, fore: best.fore, reach: best.late < .1, swung: null }; a.goal = best.stance; a.rush = true; if (!a.per.human) this.plan.ai = { err: gauss() * a.ai.off * (.85 + this.rally * .08 + clamp((b.v.length() - 14) / 20) * .7 + clamp(1 + best.late * 2) * .5), p: rand(...a.ai.pow) };
   }
   input(per, s) {
-    if (s.kind !== 'swing') return; const a = [...this.sides[0], ...this.sides[1]].find(q => q.per === per), P = this.plan; if (!a) return;
-    if (this.phase === 'toss' && this.server === a) return this.#toss(a);
-    if (this.phase === 'strike' && this.server === a && !this.serveAt) { const k = this.t - s.ago - this.tossAt; if (k < .35) return; const err = k - .92; if (Math.abs(err) > .42) return; return this.#strike(a, err, s.p); }
+    const a = [...this.sides[0], ...this.sides[1]].find(q => q.per === per), P = this.plan; if (!a) return;
+    if (s.kind === 'start') { // the arm is moving but has not peaked: get the racket going now so it meets the ball
+      if (P?.a === a && !P.swung && !P.early && s.at - P.at > -.27) { P.early = true; a.play(P.fore ? FOREHAND : BACKHAND, { rate: 1.5, blend: .06 }); this.ctx.sfx('swish'); } return; }
+    if (s.kind !== 'swing') return; if (this.phase === 'toss' && this.server === a) return this.#toss(a);
+    if (this.phase === 'strike' && this.server === a && !this.serveAt) { const k = s.at - this.tossAt; if (this.t - this.tossAt < .35) return; const err = k - SERVE_AT; if (Math.abs(err) > .42) return; return this.#strike(a, err, s.p, s.w); }
     if (!P || P.a !== a || P.swung) { if (!a.clip && this.phase === 'rally') { a.play(s.d > 0 ? BACKHAND : FOREHAND); this.ctx.sfx('swish'); } return; }
-    const err = this.t - s.ago - P.at; if (err < -.42) { if (!a.clip && s.p > .15) { a.play(P.fore ? FOREHAND : BACKHAND, { rate: 1.3 }); this.ctx.sfx('swish'); } return; } this.#swing(P, err, s.p, s.w);
+    const err = s.at - P.at; if (err < -this.window * 1.35) { P.hasty = err; /* most likely the arm going back, so there is still time for the real one */ if (!a.clip && s.p > .15 && err < -.4) { a.play(P.fore ? FOREHAND : BACKHAND, { rate: 1.3 }); this.ctx.sfx('swish'); } return; } this.#swing(P, err, s.p, s.w);
   }
-  #swing(P, err, p, w = 0) { const miss = err < -.24 || err > .24 || !P.reach; P.swung = { err, p, w, miss, at: Math.max(this.t + .03, P.at + clamp(err, -.07, .13)) }; const a = P.a, left = P.swung.at - this.t; a.play(P.fore ? FOREHAND : BACKHAND, { rate: clamp(.2 / left, .7, 3), blend: .06 }); this.ctx.sfx(p > .6 ? 'swishbig' : 'swish'); }
+  #swing(P, err, p, w = 0) { const miss = P.a.per.human ? Math.abs(err) > this.window * 1.35 || !P.reach : err < -.24 || err > .24 || !P.reach; if (P.a.per.human && this.point == null) { this.learn(P.a.per, err); if (miss) this.timing(P.a.per, err / this.window, !P.reach ? 'Out of reach' : err < 0 ? 'Way too early' : 'Way too late', false); } P.swung = { err, p, w, miss, at: Math.max(this.t + .03, P.at + clamp(err, -.07, .13)) }; const a = P.a, left = P.swung.at - this.t; if (P.early && a.clip) { if (a.clip.t < .2) a.clip.rate = clamp((.2 - a.clip.t) / left, .6, 3); } else a.play(P.fore ? FOREHAND : BACKHAND, { rate: clamp(.2 / left, .7, 3), blend: .06 }); this.ctx.sfx(p > .6 ? 'swishbig' : 'swish'); }
   #contact(P) {
-    const { err, p, w } = P.swung, a = P.a, b = this.b, e = err / WINDOW[this.level], foe = this.sides[1 - a.side], W = this.W;
+    if (P.a.per.human) return this.#stroke(P); const { err, p, w } = P.swung, a = P.a, b = this.b, e = err / WINDOW[this.level], foe = this.sides[1 - a.side], W = this.W;
     // Early drags the ball across the body, late sends it the other way. A turned wrist brushes on topspin or slice.
-    const across = a.dir * (P.fore ? 1 : -1); let tx = -e * across * (W - .7); if (!a.per.human) { const open = -Math.sign(foe.reduce((s, q) => s + q.at.x, 0) || rand(-1, 1)); if (Math.random() < a.ai.brain) tx = open * rand(.45, .82) * W + Math.sign(open) * Math.abs(e) * 1.7; else tx = rand(-.7, .7) * W; tx += e * 1.5; } else if (Math.abs(e) < .25) tx += rand(-.5, .5);
+    const across = a.dir * (P.fore ? 1 : -1); let tx = -e * across * (W - .7); if (!a.per.human) { const open = -Math.sign(foe.reduce((s, q) => s + q.at.x, 0) || rand(-1, 1)); if (Math.random() < a.ai.brain) tx = open * rand(.45, .82) * W + Math.sign(open) * Math.abs(e) * 1.7; else tx = rand(-.7, .7) * W; tx += e * 1.5; }
     const spin = clamp(.35 + w * .6 + p * .15, -.25, 1), v = lerp(13.5, 34, p) * (1 - Math.abs(e) * .15), long = p > .9 && w < .15 && Math.abs(e) > .55 ? rand(.6, 2.2) : 0, depth = lerp(7.4, 10.6, clamp(p * 1.1)) + rand(-.7, .7) + long; this.rally++; this.#send(a, b.p.clone(), V(tx, 0, a.dir * depth), v, spin, false, Math.abs(e) > 1.15 && Math.random() < .5); this.ctx.sfx(p > .72 ? 'smash' : 'racket'); this.fx.burst(this.b.p, ['#f4ff9c'], 5, { speed: 2, size: .05, life: .25 }); if (a.per.p) this.ctx.fx(a.per.p, 'hit'); if (this.rally === 6) this.ctx.sfx('gasp');
-    if (a.per.human && this.t < 60) hud.pop(this.camera, a.at.clone().setY(2.1), Math.abs(e) < .28 ? 'Perfect!' : e < 0 ? 'Early' : 'Late', Math.abs(e) < .28 ? '#9dff8a' : '#ffd84d');
+  }
+  /** A person's shot. No luck in it: timing picks the direction, swing speed the pace, wrist the spin. */
+  #stroke(P) {
+    const { err, p, w } = P.swung, a = P.a, b = this.b, e = err / this.window, E = Math.abs(e), W = this.W, across = a.dir * (P.fore ? 1 : -1), sweet = E < .3, top = clamp(-w * (P.fore ? 1 : -1));
+    // Straight for the middle of the window, into the corners towards its edges, and past the lines beyond it.
+    const k = Math.max(0, E - .12), tx = -Math.sign(e) * across * (E <= 1 ? k / .88 * (W - .55) : W + .35 + (E - 1) * 2.5), over = Math.max(0, p - .8) * Math.max(0, E - .6 - Math.max(0, top) * .4) * 30;
+    const spin = clamp(.35 + top * .6 + p * .15, -.25, 1), v = lerp(14, 34, p) * (sweet ? 1.12 : 1 - E * .12) * (1 + this.heat * .4), depth = lerp(7.6, 10.7, clamp(p * 1.1)) + (over > .7 ? over + .8 : 0);
+    this.rally++; this.#send(a, b.p.clone(), V(tx, 0, a.dir * depth), v, spin); this.ctx.sfx(sweet || p > .72 ? 'smash' : 'racket'); this.fx.burst(this.b.p, [sweet ? '#ffffff' : '#f4ff9c'], sweet ? 16 : 5, { speed: sweet ? 4 : 2, size: .05, life: .25 }); if (sweet) this.hitch(.05); if (a.per.p) this.ctx.fx(a.per.p, 'hit'); if (this.rally === 6) this.ctx.sfx('gasp');
+    const kmh = `${Math.round(v * 3.6)} km/h`, side = tx * across > 0 ? 'cross-court' : 'down the line'; this.timing(a.per, e, E > 1 ? e < 0 ? 'Too early: wide' : 'Too late: wide' : over > .7 ? 'Too hard: long' : sweet ? `Perfect! ${kmh}` : `${e < 0 ? 'Early' : 'Late'}: ${side} · ${kmh}`, sweet);
   }
   #end(side, why) { if (this.point != null) return; if (side === 'fault') { this.why = why; this.point = 'fault'; } else { this.why = why; this.point = side; } this.phase = 'over'; this.plan = null; for (const s of this.sides) for (const a of s) { a.goal = null; a.rush = false; } }
 
   update(dt) {
     for (const s of this.sides) for (const a of s) {
-      const g = a.goal, d = g ? Math.hypot(g.x - a.at.x, g.z - a.at.z) : 0; let v = 0; if (g && d > .04) { const max = a.per.human ? RUN : a.ai.run, need = a.rush && this.plan?.a === a ? Math.max(3.2, d / Math.max(.05, this.plan.at - this.t - .16)) : 3.4; v = Math.min(max, need, d * 9); const k = Math.min(1, v * dt / d), mx = (g.x - a.at.x) * k, mz = (g.z - a.at.z) * k; a.at.x += mx; a.at.z += mz; a.dir2 = Math.atan2(-a.dir * (g.x - a.at.x), a.dir * (g.z - a.at.z)); }
-      a.speed += (v - a.speed) * (1 - Math.exp(-dt * 14)); if (v > .3) a.dirNow = a.dir2 ?? 0; const P = this.plan; a.heading = a.dirNow; const near = P?.a === a && P.at - this.t < .75; if (!a.clip && this.server !== a || this.phase === 'rally') { const ready = near ? (P.fore ? FOREHAND : BACKHAND).keys[0][1] : TENNIS; a.hold(ready, 11); }
+      const g = a.goal, d = g ? Math.hypot(g.x - a.at.x, g.z - a.at.z) : 0; let v = 0; if (g && d > .04) { const max = this.pace(a), need = a.rush && this.plan?.a === a ? Math.max(3.2, d / Math.max(.05, this.plan.at - this.t - .16)) : 3.4; v = Math.min(max, need, d * 9); const k = Math.min(1, v * dt / d), mx = (g.x - a.at.x) * k, mz = (g.z - a.at.z) * k; a.at.x += mx; a.at.z += mz; a.dir2 = Math.atan2(-a.dir * (g.x - a.at.x), a.dir * (g.z - a.at.z)); }
+      a.speed += (v - a.speed) * (1 - Math.exp(-dt * 14)); if (v > .3) a.dirNow = a.dir2 ?? 0; const P = this.plan; a.heading = a.dirNow; const near = P?.a === a && P.at - this.t < .75; if (!a.clip && this.server !== a || this.phase === 'rally') { const ready = near ? (P.fore ? FOREHAND : BACKHAND).keys[0][1] : TENNIS; a.hold(a.per.p ? this.mirror(a, ready, { k: near ? .45 : .8 }) : ready, a.per.p ? 18 : 11); }
       if (this.b && this.ball.visible) { const l = this.b.p; a.want = { ...a.want, hd: [clamp(Math.atan2(-(l.x - a.at.x) * -a.dir, (l.z - a.at.z) * a.dir), -1.1, 1.1), clamp((l.y - 1.6) * .12, -.4, .5)] }; }
     }
-    if (this.phase === 'strike' && this.tossAt != null) { const k = this.t - this.tossAt - .42, a = this.server; this.ball.visible = k > 0 || true; const y0 = 1.95, vy = 3.95; if (k < 0) { const L = a.root.localToWorld(V(...a.P.L)); this.ball.position.copy(L).add(V(0, .08, 0)); } else { this.ball.position.set(a.at.x - a.dir * lerp(-.12, .22, clamp(k * 2)), y0 + vy * k - 4.6 * k * k, a.at.z + a.dir * .32); const ideal = this.tossAt + .92 - this.t; this.ring.position.set(a.at.x, .02, a.at.z); this.ring.scale.setScalar(1 + Math.max(0, ideal) * 6); this.ring.material.opacity = a.per.human ? clamp(1 - ideal * 1.5) * .8 : 0; } }
-    const b = this.b; if (!b) return; const steps = Math.max(1, Math.ceil(dt * 240));
+    if (this.phase === 'strike' && this.tossAt != null) { const k = this.t - this.tossAt - .42, a = this.server; this.ball.visible = k > 0 || true; const y0 = 1.95, vy = 3.95, k2 = k > .5 && a.per.human ? .5 + (k - .5) * .25 : k; if (k < 0) { const L = a.root.localToWorld(V(...a.P.L)); this.ball.position.copy(L).add(V(0, .08, 0)); } else { this.ball.position.set(a.at.x - a.dir * lerp(-.12, .22, clamp(k * 2)), y0 + vy * k2 - 4.6 * k2 * k2, a.at.z + a.dir * .32); if (a.per.human && !this.serveAt) this.cue.show(v0.set(a.at.x - a.dir * .22, y0 + vy * .5 - 1.15, a.at.z + a.dir * .32), this.tossAt + SERVE_AT - this.t, this.window, this.camera, a.far ? 1.5 : 1.1); else this.cue.hide(); } } else if (!this.plan) this.cue.hide();
+    const b = this.b; if (!b) return; const Q = this.plan; if (Q && Q.a.per.human && this.point == null && !Q.done) { if (!Q.swung && this.t - Q.at > this.lag(Q.a.per) + this.window * 1.35 + .12) { Q.done = true; this.timing(Q.a.per, Q.hasty ? -1.35 : 1.35, Q.hasty ? 'Too early' : 'No swing', false); } const late = this.t - Q.at; if (late > -.02 && late < this.lag(Q.a.per) + this.window + .1) dt *= .22; } // the TV is a beat behind the arm, so the ball waits for it
+    const steps = Math.max(1, Math.ceil(dt * 240));
     for (let i = 0; i < steps; i++) {
       const ev = this.#fly(b, dt / steps); if (ev === 'net' || ev === 'cord') { this.ctx.sfx('net'); this.net.scale.z = 1; } const won = b.side;
       if (ev === 'bounce') {
@@ -122,15 +139,15 @@ export default class Tennis extends Sport {
     }
     this.ball.position.copy(b.p); this.ball.rotation.x += b.v.z * dt * 3; if (b.v.length() > 9) this.trail.add(b.p, this.camera); else this.trail.clear();
     const P = this.plan; if (P && this.point == null) {
-      if (P.ai && !P.swung && this.t > P.at + Math.min(0, P.ai.err) - .2) this.#swing(P, P.reach ? P.ai.err : 1, P.ai.p, rand(-.2, .6)); if (P.swung && !P.swung.miss && this.t >= P.swung.at && b.n === 1) this.#contact(P);
+      if (P.ai && !P.swung && this.t > P.at + Math.min(0, P.ai.err) - .2) this.#swing(P, P.reach ? P.ai.err : 1, P.ai.p, rand(-.2, .6)); if (P.swung?.miss) P.done = true; if (P.swung && !P.swung.miss && this.t >= P.swung.at && b.n === 1) this.#contact(P);
       // A shrinking ring shows when to swing.
-      if (this.plan === P) { const k = P.at - this.t; this.ring.position.set(P.p.x, .02, P.p.z); this.ring.scale.setScalar(1 + Math.max(0, k) * 4.5); this.ring.material.opacity = P.a.per.human && !P.swung ? clamp(1.2 - k) * .85 : 0; }
-    } else this.ring.material.opacity = 0;
-    if (this.phase === 'rally') { const f = this.b.p; this.cam([clamp(f.x * .22, -1.2, 1.2), 5.1, 21.5], [clamp(f.x * .16, -1, 1), .4, 1], { k: 2, fov: 38 }); }
+      if (this.plan === P) { const k = P.at - this.t; this.ring.position.set(P.p.x, .02, P.p.z); this.ring.scale.setScalar(1 + Math.max(0, k) * 4.5); this.ring.material.opacity = P.a.per.human && !P.swung ? clamp(1.2 - k) * .4 : 0; if (P.a.per.human && !P.swung) this.cue.show(P.p, k, this.window, this.camera, P.a.far ? 1.6 : 1); else this.cue.hide(); } else this.cue.hide();
+    } else { this.ring.material.opacity = 0; this.cue.hide(); }
+    if (this.phase === 'rally') { this.#watch(this.b.p.x); }
   }
   ui(p) {
     const a = this.sides.flat().find(q => q.per.p === p), base = { ctl: 'sport', title: '🎾 Tennis', color: p.color, turn: 1 }; if (!a) return { ...base, pad: { mode: 'none' } };
     if (this.server === a && (this.phase === 'toss' || this.phase === 'strike')) return { ...base, hint: 'Your serve. Swing once to toss the ball up, then swing again at the top.', pad: { mode: 'swing', icon: '🎾', label: this.phase === 'toss' ? 'Toss' : 'Smash!', tip: 'Tapping works too' } };
-    return { ...base, hint: 'Swing as the ring closes. Early pulls it across, late pushes it wide.', pad: { mode: 'swing', icon: '🎾', label: 'Swing!', tip: 'Flick harder for more power. Roll your wrist for spin.' } };
+    return { ...base, hint: 'Swing as the ring closes on the ball. A little early or late steers it into the corners. Too much sends it wide.', pad: { mode: 'swing', icon: '🎾', label: 'Swing!', tip: 'Swing faster for more power. Roll your wrist over for topspin.' } };
   }
 }
