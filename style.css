@@ -1,0 +1,8 @@
+@font-face{font-family:Lilita;src:url(vendor/lilita.woff2) format('woff2');font-display:swap}
+@font-face{font-family:Nunito;src:url(vendor/nunito800.woff2) format('woff2');font-weight:800;font-display:swap}
+:root{color-scheme:dark;--ink:#132038;--night:#0e1a30;--panel:#1d2f52;--line:#36507f;--cream:#fff6df;--sun:#ffd447;--coral:#ff6b57;--sky:#59c8ff;--leaf:#6fdc74;--display:Lilita,'Arial Rounded MT Bold',sans-serif;--body:Nunito,'Trebuchet MS',sans-serif}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--night);color:var(--cream);font:800 16px/1.35 var(--body);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+[hidden]{display:none!important}

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0e1a30">
+<title>Couch Quest controller</title>
+<link rel="stylesheet" href="style.css">
+<style>
+/* Phone controller: one job per screen, targets big enough to hit without looking. */
+body{position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+#app{position:absolute;inset:0;padding:calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 14px);display:flex;flex-direction:column;gap:12px}
+.mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:16px;font-size:20px}
+h1{font:400 44px/1 var(--display);margin:0;color:var(--sun)}
+h2{font:400 26px/1.1 var(--display);margin:0}
+.scroll{overflow-y:auto;touch-action:pan-y;flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
+input{font:400 44px/1 var(--display);width:5em;text-align:center;letter-spacing:.15em;text-transform:uppercase;border:0;border-radius:16px;padding:14px;background:var(--cream);color:var(--ink);user-select:text;-webkit-user-select:text}
+.big{font:400 30px/1 var(--display);background:var(--coral);color:#fff;border-radius:20px;padding:22px 28px;box-shadow:0 6px 0 #a83324;width:100%;flex:none}
+.big:active{transform:translateY(4px);box-shadow:0 2px 0 #a83324}
+.quiet{background:none;padding:12px;text-decoration:underline;font-size:16px;flex:none}
+.avs{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.avs button{font-size:min(9vw,40px);aspect-ratio:1;border-radius:50%;background:var(--panel);padding:0;line-height:1}
+.avs button[disabled]{opacity:.2}
+.opt{display:flex;align-items:center;gap:14px;border-radius:20px;padding:14px 18px;font:400 26px/1.05 var(--display);background:var(--panel);text-align:left;flex:1;min-height:76px}
+.opt i{font-style:normal;font-size:44px;line-height:1}
+.opt small{display:block;font:800 15px/1.2 var(--body);opacity:.85}
+.opt.mission{color:var(--ink)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
+.row .opt{flex-direction:column;text-align:center;font-size:21px;gap:6px;padding:12px}
+.on{background:var(--sun)!important;color:var(--ink)}
+.top{display:flex;align-items:center;gap:10px;flex:none}
+.top i{font-style:normal;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;font-size:26px}
+.top h2{flex:1}
+.top button{background:var(--panel);border-radius:14px;padding:12px 16px;font:400 18px/1 var(--display)}
+#pad{flex:1;border-radius:32px;background:var(--me);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;position:relative;overflow:hidden;font:400 40px/1 var(--display);transition:filter .08s}
+#pad.down{filter:brightness(1.25) saturate(1.2)}
+#pad .ic{font-size:min(34vw,26vh);line-height:1.1}
+#pad.down .ic{transform:scale(1.12)}
+#pad small{font:800 17px/1.25 var(--body);padding:0 20px;text-align:center}
+.level{width:70%;height:20px;border-radius:99px;background:#13203833;position:relative}
+.level i{position:absolute;width:34px;height:34px;border-radius:50%;background:var(--ink);left:50%;top:-7px;margin-left:-17px}
+#prompt{position:absolute;inset:0;background:var(--cream);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;font:400 46px/1.05 var(--display);padding:24px;z-index:3}
+#prompt .ic{font-size:min(42vw,34vh);line-height:1.1}
+#prompt.done{background:var(--leaf)}
+#prompt small{font:800 16px/1.3 var(--body);opacity:.75}
+.g-shake .ic,.g-roar .ic{animation:s .14s infinite alternate}.g-swing .ic{animation:w .6s infinite}.g-jump .ic,.g-shield .ic{animation:u .4s infinite alternate}.g-duck .ic{animation:u .4s infinite alternate-reverse}
+@keyframes s{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}@keyframes w{50%{transform:translate(20%,-20%) rotate(30deg)}}@keyframes u{to{transform:translateY(-14%)}}
+.fill{position:absolute;left:0;right:0;bottom:0;height:100%;transform-origin:bottom;transform:scaleY(0);background:var(--sun);z-index:-1}
+#net{position:absolute;inset:0;background:#0e1a30ee;z-index:5}
+@media (orientation:landscape){#pad .ic{font-size:26vh}#prompt .ic{font-size:36vh}.avs{grid-template-columns:repeat(12,1fr)}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="prompt" hidden></div>
+<div id="net" class="mid" hidden></div>
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="js/phone.js"></script>
+</body>
+</html>
