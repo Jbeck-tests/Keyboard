@@ -6,7 +6,7 @@ A living-room adventure for kids. The TV is the window, phones are the controls.
 | --- | --- |
 | **Star Patrol** | One flies by tilting, the others point their phones at the TV and blast. Ends with a boss ship and a torpedo launched by swinging the phone. |
 | **Dino Ride** | Ride a T-Rex, Longneck or Pterodactyl. Steer, toss fruit to hungry babies, and really jump, duck and roar to outrun a volcano. |
-| **Monster Arena** | Pick a monster, shake to charge, swing to attack, lift the phone to shield, then befriend the wild monsters. |
+| **Monster Arena** | Pick a monster, shake to charge, swing to attack, lift the phone to shield, then befriend the wild monsters. There are 24 to collect. |
 
 One to four players. Nobody can lose, a narrator reads things aloud, and every motion also works by tapping.
 
@@ -19,6 +19,13 @@ One to four players. Nobody can lose, a narrator reads things aloud, and every m
 Tips: hold phones with two hands or use a wrist strap, since kids will swing them. `F` toggles full screen, `Esc` returns to the lobby. **Menu** on a phone has *Switch seats* for fair turns.
 No phone? Press `K` in the lobby: arrows steer, mouse aims and fires, space does the moves, `1`–`3` pick battle moves.
 
+### The Monster Book
+
+Everyone starts with four monsters: Ember, Bubble, Zap and Leaf. Each battle brings two wild monsters and a boss, and ones you haven't met come first. A befriended monster goes in the **Monster Book** and can be picked for the next battle.
+There are 24 in all, and each also has a rare sparkly rainbow version. Open the book from the lobby, on the TV or a phone.
+
+The book is saved in the TV's browser. Clearing that browser's site data, or playing on another computer, starts a new one.
+
 ### Toddlers and preschoolers
 
 The default pace is *little kids*: slower, softer roars, fewer hazards, bigger catch zones. Change it on the start screen.
@@ -26,7 +33,7 @@ On a toddler's phone turn on **little helper** in the lobby. The whole screen be
 
 ### Graphics
 
-The first load is about 23 MB, then the browser caches it. Quality drops by itself if the computer can't keep up, or pick a level with the **Graphics** button on the start screen (`?q=0` to `?q=3` also works).
+The first load is about 24 MB, and another 15 MB of monsters arrive in the background while you play. Then the browser caches it all. Quality drops by itself if the computer can't keep up, or pick a level with the **Graphics** button on the start screen (`?q=0` to `?q=3` also works).
 
 ## How it works
 
@@ -43,13 +50,16 @@ Devices connect directly over WebRTC. The free public PeerJS broker introduces t
 | `js/valley.js`, `js/cosmos.js` | The prehistoric valley; space and planets |
 | `js/kit.js` | Particles, HUD and the `Mission` base class |
 | `js/space.js`, `js/dino.js`, `js/battle.js` | The adventures |
-| `js/models.js`, `js/audio.js` | Creatures and ships; synthesised sound, music and voice |
+| `js/monsters.js` | The 24 monsters: names, elements, moves and how they come alive |
+| `js/models.js`, `js/audio.js` | Dinosaurs and ships; synthesised sound, music and voice |
 
 To add an adventure, extend `Mission`, write its story as a `*script()` generator, and list it in `MISSIONS` in `js/tv.js`.
 
 Tests: `npm test`. Local run: `npm start`, then add `?debug` to expose `window.cq`.
 
-The creatures are sculpted by code. Edit `tools/creatures.py`, then run `python3 sculpt.py trex` inside `tools/` (needs `numpy scipy scikit-image fast-simplification`).
+The creatures are sculpted by code. Edit `tools/creatures.py` (dinosaurs) or `tools/monsters.py`, then run `python3 sculpt.py trex` inside `tools/` (needs `numpy scipy scikit-image fast-simplification`).
+
+To add a monster, sculpt it, add a line to `ROSTER` in `js/monsters.js`, and draw its book pictures with `tools/portraits.html`.
 
 ## Credits
 

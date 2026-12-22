@@ -1,6 +1,7 @@
 // The TV: lobby, player list, game loop. Phones are thin remotes that draw whatever ui() says.
 import { THREE, V, clamp, damp, emoji, hud } from './kit.js';
-import { DINOS, MONSTERS, FOES, starship, trex } from './models.js';
+import { DINOS, starship, trex } from './models.js';
+import { DEX, ROSTER, STARTERS, TYPES, portrait } from './monsters.js';
 import { hostRoom } from './net.js';
 import { unlock, sfx, music, say, gentleSounds } from './audio.js';
 import qrcode from '../vendor/qrcode.min.js';
@@ -8,7 +9,7 @@ import { Space } from './space.js';
 import { Dino } from './dino.js';
 import { Battle } from './battle.js';
 import { Gfx } from './gfx.js';
-import { loadAll } from './assets.js';
+import { loadAll, need } from './assets.js';
 import { Valley, cx, slope } from './valley.js';
 import { Particles } from './kit.js';
 
@@ -19,9 +20,19 @@ const MISSIONS = {
   dino: { cls: Dino, name: 'Dino Ride', icon: '🦖', color: '#8fe08a', text: 'Hop on a dinosaur and outrun the volcano!', roles: [['driver', '🦖', 'Driver'], ['feeder', '🍉', 'Fruit tosser']], hint: 'Pick your dinosaur on a phone. Get ready to jump and duck for real!' },
   battle: { cls: Battle, name: 'Monster Arena', icon: '⚡', color: '#ffb38a', text: 'Shake, swing and befriend wild monsters!', roles: null, hint: 'Pick your monster on your phone!' },
 };
-const G = { state: 'title', players: [], pick: null, dino: 'trex', mission: null, paused: false, stars: 0, last: null };
+const G = { state: 'title', players: [], pick: null, dino: 'trex', mission: null, paused: false, stars: 0, last: null, fresh: [], page: null };
 let gentle = true; try { gentle = localStorage.cqPace !== 'big'; } catch {}
 let album = []; try { album = JSON.parse(localStorage.cqAlbum || '[]'); } catch {}
+if (!Array.isArray(album)) album = [];
+// --- the monster book. An id with a star after it is the rare sparkly one.
+const owned = id => STARTERS.includes(id) || album.includes(id), shiny = id => album.includes(id + '*'), found = () => ROSTER.filter(m => owned(m.id)).length;
+function befriend(F, sparkle) { for (const k of sparkle ? [F.id, F.id + '*'] : [F.id]) if (!album.includes(k)) album.push(k); G.fresh.push(F.id); try { localStorage.cqAlbum = JSON.stringify(album); } catch {} return found(); }
+/** Two wild monsters and a boss. New ones come first, the easiest before the toughest. */
+function pickWild() {
+  const ask = new URLSearchParams(location.search).get('wild'); if (ask) return ask.split(',').map(k => ({ id: k.replace('*', ''), sparkle: k.endsWith('*') })).filter(w => DEX[w.id]);
+  const some = (list, n) => { const fresh = list.filter(m => !owned(m.id)).slice(0, n + 2), old = list.filter(m => owned(m.id)).sort((a, b) => shiny(a.id) - shiny(b.id) || Math.random() - .5), out = []; while (out.length < n) out.push(fresh.length ? fresh.splice(Math.random() * fresh.length | 0, 1)[0] : old.shift()); return out; };
+  return [...some(ROSTER.filter(m => !m.boss), 2), ...some(ROSTER.filter(m => m.boss), 1)].map(m => ({ id: m.id, sparkle: !shiny(m.id) && Math.random() < (owned(m.id) ? .6 : .12) }));
+}
 
 // --- renderer ----------------------------------------------------------------------------------
 const gfx = new Gfx($('view')), renderer = gfx.renderer, QUAL = ['Fastest', 'Fast', 'High', 'Ultra'], qs = new URLSearchParams(location.search);
@@ -52,7 +63,7 @@ function addPlayer(pid, link, want, little = false) {
   if (p) { if (p.link && p.link !== link) p.link.close(); p.link = link; p.away = false; p.seen = performance.now(); p.sent = ''; return p; }
   if (G.players.length >= 4) return null;
   const slot = [0, 1, 2, 3].find(s => !G.players.some(q => q.slot === s)), free = AVATARS.filter(a => !G.players.some(q => q.avatar === a));
-  p = { pid, link, slot, color: COLORS[slot], avatar: free.includes(want) ? want : free[slot % free.length], role: null, little, burst: 0, monster: Object.keys(MONSTERS)[slot], stars: 0, energy: 0, up: 0, seen: performance.now(), sent: '' };
+  p = { pid, link, slot, color: COLORS[slot], avatar: free.includes(want) ? want : free[slot % free.length], role: null, little, burst: 0, monster: STARTERS[slot], stars: 0, energy: 0, up: 0, seen: performance.now(), sent: '' };
   resetInput(p); G.players.push(p); G.players.sort((a, b) => a.slot - b.slot);
   if (G.mission) { if (G.mission instanceof Battle) p.waiting = true; else p.role = MISSIONS[G.pick].roles[1][0]; } else if (G.pick) assignRoles();
   sfx('ring'); if (G.state === 'lobby') say(['Player one is ready!', 'Player two is ready!', 'Player three is ready!', 'Player four is ready!'][slot]); return p;
@@ -79,9 +90,11 @@ function act(p, a, v) {
   else if (a === 'mission' && MISSIONS[v] && G.state === 'lobby') choose(v);
   else if (a === 'role') { setRole(p, v); sfx('pop'); }
   else if (a === 'dino' && DINOS[v]) { G.dino = v; sfx('pop'); say(DINOS[v].say); }
-  else if (a === 'monster' && MONSTERS[v]) { p.monster = v; sfx('chirp'); say(MONSTERS[v].name + '!'); }
+  else if (a === 'monster' && DEX[v] && owned(v)) { p.monster = v; sfx('chirp'); say(DEX[v].name + '!'); }
+  else if (a === 'book' && G.state === 'lobby') book();
+  else if (a === 'page' && G.state === 'book' && DEX[v]) page(v);
   else if (a === 'go' && G.state === 'setup') play();
-  else if (a === 'back' && (G.state === 'setup' || G.state === 'results')) lobby();
+  else if (a === 'back' && (G.state === 'setup' || G.state === 'results' || G.state === 'book')) lobby();
   else if (a === 'quit' && G.state === 'play') lobby();
   else if (a === 'swap' && G.state === 'play') swapSeats();
   else if (G.state === 'play' && G.mission && !p.waiting) G.mission.action(p, a, v);
@@ -92,9 +105,10 @@ function uiFor(p) {
   if (G.state === 'title') return { ...base, s: 'wait', msg: 'Press "Let\'s go!" on the TV' };
   const helper = p.little && G.players.some(q => !q.little); // someone bigger is here to run the menus
   if (helper && G.state !== 'play') return { ...base, s: 'helper', avatars: AVATARS.map(a => [a, G.players.some(q => q !== p && q.avatar === a)]) };
-  if (G.state === 'lobby') return { ...base, little: p.little, s: 'lobby', avatars: AVATARS.map(a => [a, G.players.some(q => q !== p && q.avatar === a)]), missions: Object.entries(MISSIONS).map(([id, m]) => ({ id, icon: m.icon, name: m.name, color: m.color })) };
+  if (G.state === 'lobby') return { ...base, little: p.little, s: 'lobby', book: `${found()} of ${ROSTER.length}`, avatars: AVATARS.map(a => [a, G.players.some(q => q !== p && q.avatar === a)]), missions: Object.entries(MISSIONS).map(([id, m]) => ({ id, icon: m.icon, name: m.name, color: m.color })) };
+  if (G.state === 'book') return { ...base, s: 'book', count: `${found()} of ${ROSTER.length}`, page: G.page, dex: ROSTER.map(m => owned(m.id) ? [m.id, m.name, portrait(m.id, shiny(m.id))] : [m.id, '', portrait(m.id)]) };
   if (G.state === 'setup') { const M = MISSIONS[G.pick]; return { ...base, s: 'setup', name: M.name, icon: M.icon, groups: [
-    M.roles && { a: 'role', label: 'Your job', on: p.role, opts: M.roles }, G.pick === 'dino' && { a: 'dino', label: 'Our dinosaur', on: G.dino, opts: Object.entries(DINOS).map(([k, d]) => [k, d.icon, d.name]) }, G.pick === 'battle' && { a: 'monster', label: 'Your monster', on: p.monster, opts: Object.entries(MONSTERS).map(([k, m]) => [k, m.icon, m.name]) }].filter(Boolean) }; }
+    M.roles && { a: 'role', label: 'Your job', on: p.role, opts: M.roles }, G.pick === 'dino' && { a: 'dino', label: 'Our dinosaur', on: G.dino, opts: Object.entries(DINOS).map(([k, d]) => [k, d.icon, d.name]) }, G.pick === 'battle' && { a: 'monster', label: 'Your monster', on: p.monster, opts: ROSTER.filter(m => owned(m.id)).map(m => [m.id, m.shot, m.name, portrait(m.id, shiny(m.id))]) }].filter(Boolean) }; }
   if (G.state === 'results') return { ...base, s: 'results', icon: G.last.icon, stars: p.stars, title: G.last.title };
   if (p.waiting) return { ...base, s: 'play', ctl: 'wait', msg: 'You can join the next battle. Cheer them on!' };
   const m = G.mission; let u = m.ui(p), prompt = m.prompt ? { g: m.prompt.g, label: m.prompt.label, icon: m.prompt.icon } : u.prompt;
@@ -107,22 +121,36 @@ function sync() { for (const p of G.players) { if (!p.link || p.away) continue; 
 // --- screens -------------------------------------------------------------------------------------------------
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
 function face(p, label) { const i = el('i', '', p.avatar); i.style.background = p.color; return el('div', '', i, label); }
+const pic = (id, label) => { const i = el('img'); i.src = portrait(id, shiny(id)); i.alt = ''; return el('div', 'pic', i, el('b', '', label)); };
+function drawBook() {
+  $('bookCount').textContent = `${found()} of ${ROSTER.length} found`; const P = DEX[G.page], ok = P && owned(P.id);
+  $('bookGrid').replaceChildren(...ROSTER.map(m => { const c = pic(m.id, owned(m.id) ? m.name : '???'); c.className = `pic mon${owned(m.id) ? '' : ' unknown'}${shiny(m.id) ? ' shiny' : ''}${G.page === m.id ? ' open' : ''}`; c.style.setProperty('--c', TYPES[m.type].color); c.onclick = () => page(m.id); return c; }));
+  $('bookText').textContent = P ? ok ? `${P.shot} ${P.name}: ${P.about}` : `${P.shot} Who could this be? Find it in the Monster Arena!` : 'Tap a monster on your phone to meet it!';
+}
+function book() { G.state = 'book'; G.page = null; sfx('go'); say(found() === ROSTER.length ? 'Your monster book is full! You found them all!' : `Your monster book! You found ${found()} monsters. ${ROSTER.length - found()} are still hiding.`); draw(); }
+function page(id) { G.page = id; const m = DEX[id]; sfx('chirp'); say(owned(id) ? `${m.name}! ${m.about}` : 'Who could this be?'); draw(); }
 let scoreKey = '';
 function draw() {
-  for (const id of ['title', 'lobby', 'setup', 'results']) $(id).hidden = G.state !== id; $('paused').hidden = !G.paused;
+  for (const id of ['title', 'lobby', 'setup', 'results', 'book']) $(id).hidden = G.state !== id; $('paused').hidden = !G.paused;
   const playing = G.state === 'play'; $('scores').hidden = !playing; $('mini').hidden = !playing || !room; $('mini').textContent = 'Join: ' + room;
   if (G.state === 'lobby') { $('crew').replaceChildren(...G.players.map(p => face(p, p.link ? 'Ready!' : 'Keyboard')), ...(G.players.length < 4 ? [Object.assign(el('div', 'empty', el('i', '', '📱'), G.players.length ? 'Room for more' : 'Waiting…'))] : [])); $('note').textContent = G.players.length ? 'Pick an adventure on your phone!' : 'No phone handy? Press K to play with a keyboard and mouse.'; }
-  if (G.state === 'setup') { const M = MISSIONS[G.pick]; $('setupTitle').textContent = `${M.icon} ${M.name}`; $('setupHint').textContent = M.hint; $('setupCrew').replaceChildren(...G.players.map(p => face(p, M.roles ? p.little ? 'Little helper' : M.roles.find(r => r[0] === p.role)?.[2] || '' : MONSTERS[p.monster].name)), ...(G.pick === 'dino' ? [(() => { const i = el('i', '', DINOS[G.dino].icon); i.style.background = '#fff6df'; return el('div', '', i, 'Riding: ' + DINOS[G.dino].name); })()] : [])); }
-  if (G.state === 'results') { $('resTitle').textContent = G.last.title; $('resStars').textContent = `${G.last.stars} team stars ⭐`; $('resCrew').replaceChildren(...G.players.map(p => face(p, p.stars + ' ⭐'))); const pals = FOES.filter(f => album.includes(f.id)); $('resAlbum').textContent = pals.length ? 'Monster friends: ' + pals.map(f => f.icon + ' ' + f.name).join('   ') : ''; }
-}
+  if (G.state === 'setup') { const M = MISSIONS[G.pick]; $('setupTitle').textContent = `${M.icon} ${M.name}`; $('setupHint').textContent = M.hint; $('setupCrew').replaceChildren(...G.players.map(p => M.roles ? face(p, p.little ? 'Little helper' : M.roles.find(r => r[0] === p.role)?.[2] || '') : face(p, pic(p.monster, DEX[p.monster].name))), ...(G.pick === 'dino' ? [(() => { const i = el('i', '', DINOS[G.dino].icon); i.style.background = '#fff6df'; return el('div', '', i, 'Riding: ' + DINOS[G.dino].name); })()] : [])); }
+  if (G.state === 'results') { $('resTitle').textContent = G.last.title; $('resStars').textContent = `${G.last.stars} team stars ⭐`; $('resCrew').replaceChildren(...G.players.map(p => face(p, p.stars + ' ⭐'))); $('resAlbum').replaceChildren(...G.fresh.map(id => pic(id, DEX[id].name)), ...(G.fresh.length ? [el('div', 'count', `${found()} of ${ROSTER.length} monsters found`)] : [])); }
+  if (G.state === 'book') drawBook(); $('bookBtn').textContent = `📖 Monster Book · ${found()} of ${ROSTER.length}`; }
 function drawScores() { const k = G.players.map(p => p.avatar + p.stars + p.away).join(); if (k === scoreKey) return; scoreKey = k; $('scores').replaceChildren(...G.players.map(p => { const i = el('i', '', p.avatar); i.style.background = p.color; return el('div', p.away ? 'away' : '', i, String(p.stars) + ' ⭐'); })); }
 function endMission() { if (G.mission) { G.mission.dispose(); G.mission = null; home?.wake(); } G.paused = false; G.players = G.players.filter(p => !p.away); G.players.forEach(p => { p.waiting = false; p.rider = null; }); }
-function lobby() { endMission(); G.state = 'lobby'; G.pick = null; music('lobby'); draw(); }
+function lobby() { endMission(); G.state = 'lobby'; G.fresh = []; G.pick = null; music('lobby'); draw(); }
 function choose(id) { G.pick = id; G.state = 'setup'; assignRoles(); const M = MISSIONS[id]; sfx('go'); say(`${M.name}! ${M.hint}`); draw(); }
-function play() {
-  endMission(); if (!G.players.length) addKeyboard(); G.state = 'play'; G.stars = 0; G.players.forEach(p => { p.stars = 0; resetInput(p); p.link?.send({ t: 'center' }); });
+let waking = false;
+async function play() {
+  if (waking) return; let wild = [];
+  if (G.pick === 'battle') { // most monsters arrive in the background; wait for the ones this battle needs
+    wild = pickWild(); waking = true; $('go').textContent = 'Waking the monsters…'; const ready = await need([...new Set([...wild.map(w => w.id), ...G.players.map(p => p.monster)])]); waking = false; $('go').textContent = 'Start!'; if (G.state !== 'setup') return;
+    wild = wild.filter(w => ready.includes(w.id)); if (!wild.length) wild = STARTERS.slice(0, 3).map(id => ({ id, sparkle: false })); G.players.forEach(p => { if (!ready.includes(p.monster)) p.monster = STARTERS[p.slot]; });
+  }
+  endMission(); G.fresh = []; if (!G.players.length) addKeyboard(); G.state = 'play'; G.stars = 0; G.players.forEach(p => { p.stars = 0; resetInput(p); p.link?.send({ t: 'center' }); });
   const M = MISSIONS[G.pick], team = { stars: 0 };
-  G.mission = new M.cls({ gfx, get players() { return G.players.filter(p => !p.away && !p.waiting); }, choice: G.dino, gentle, sfx, say, team, fx: (p, v) => p.link?.send({ t: 'fx', v }), album: F => { if (!album.includes(F.id)) { album.push(F.id); try { localStorage.cqAlbum = JSON.stringify(album); } catch {} } },
+  G.mission = new M.cls({ gfx, get players() { return G.players.filter(p => !p.away && !p.waiting); }, choice: G.dino, gentle, sfx, say, team, fx: (p, v) => p.link?.send({ t: 'fx', v }), wild, album: befriend, owned, shiny, found,
     finish: (icon, title) => { G.last = { icon, title, stars: team.stars }; endMission(); G.state = 'results'; music('lobby'); draw(); } });
   gentleSounds(gentle); music(M.cls.music); resize(); G.mission.start(); draw();
 }
@@ -134,7 +162,7 @@ addEventListener('keydown', e => {
   if (e.repeat || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); keys.add(k);
   if (k === 'k' && G.state !== 'title' && !G.players.includes(kb)) { unlock(); addKeyboard(); }
   if (k === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
-  if (k === 'escape' && G.state === 'play') lobby();
+  if (k === 'escape' && (G.state === 'play' || G.state === 'book')) lobby();
   if (kb && G.players.includes(kb) && G.state === 'play') { if (k === ' ') { e.preventDefault(); kb.energy = Math.min(1, kb.energy + .45); G.mission?.gesture(kb); } if ('123'.includes(k)) G.mission?.action(kb, 'move', +k - 1); }
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
@@ -156,7 +184,7 @@ $('begin').onclick = () => { unlock(); document.documentElement.requestFullscree
 const pace = () => { $('pace').textContent = gentle ? 'Pace: little kids (tap for big kids)' : 'Pace: big kids (tap for little kids)'; };
 $('pace').onclick = () => { gentle = !gentle; try { localStorage.cqPace = gentle ? 'little' : 'big'; } catch {} pace(); }; pace();
 $('gfx').onclick = () => { const o = ['auto', '3', '2', '1', '0'], n = o[(o.indexOf(String(quality)) + 1) % o.length]; quality = n; gfx.fixed = n !== 'auto'; gfx.setLevel(gfx.fixed ? +n : gfx.level); try { localStorage.cqGfx = n; } catch {} showQuality(); }; showQuality();
-$('go').onclick = play; $('back').onclick = $('again').onclick = lobby;
+$('go').onclick = play; $('back').onclick = $('again').onclick = $('bookBack').onclick = lobby; $('bookBtn').onclick = book;
 document.addEventListener('visibilitychange', () => { if (!document.hidden && G.state !== 'title') navigator.wakeLock?.request('screen').catch(() => {}); });
 
 let prev = performance.now(), syncAt = 0;
@@ -180,6 +208,6 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 addEventListener('resize', resize); resize(); draw(); $('begin').disabled = true;
-loadAll(k => { $('begin').textContent = `Waking the dinosaurs… ${Math.round(k * 100)}%`; }).then(() => new Promise(r => setTimeout(r, 30))).then(() => { home = makeHome(); resize(); $('begin').disabled = false; $('begin').textContent = "Let's go!"; document.body.classList.add('ready'); prev = performance.now(); }).catch(e => { console.error(e); $('begin').textContent = 'Could not load. Check the internet and refresh.'; });
+loadAll(k => { $('begin').textContent = `Waking the dinosaurs… ${Math.round(k * 100)}%`; }).then(() => new Promise(r => setTimeout(r, 30))).then(() => { home = makeHome(); resize(); $('begin').disabled = false; $('begin').textContent = "Let's go!"; document.body.classList.add('ready'); prev = performance.now(); (async () => { for (const m of ROSTER) await need([m.id]); })(); }).catch(e => { console.error(e); $('begin').textContent = 'Could not load. Check the internet and refresh.'; });
 requestAnimationFrame(frame);
-if (new URLSearchParams(location.search).has('debug')) window.cq = { home: () => home, G, step, renderer, act, keys, addKeyboard, choose, play, lobby, gfx, render: () => gfx.render(G.mission.scene, G.mission.camera, 1) };
+if (new URLSearchParams(location.search).has('debug')) window.cq = { home: () => home, G, step, renderer, act, keys, addKeyboard, choose, play, lobby, book, page, gfx, render: () => gfx.render(G.mission.scene, G.mission.camera, 1) };

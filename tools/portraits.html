@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!-- Draws the Monster Book pictures. Serve the repo, open tools/portraits.html?n=ember,zap*  (a star means sparkly);
+     each finished picture is a transparent WebP data URL in window.done. -->
+<body><script type="module">
+import { THREE } from '../js/kit.js'; import { Gfx } from '../js/gfx.js'; import { photoSky, sky } from '../js/assets.js'; import { loadCreature } from '../js/creature.js'; import { being, ROSTER, shimmer } from '../js/monsters.js';
+const W = 320, names = new URLSearchParams(location.search).get('n')?.split(',') || ROSTER.flatMap(m => [m.id, m.id + '*']); window.done = {};
+try {
+  const c = document.createElement('canvas'), g = new Gfx(c), R = g.renderer, scene = new THREE.Scene(); g.setLevel(3); await sky('dusk'); photoSky(g, scene, 'dusk', { sun: [-30, 30, -40], uv: [.6045, .486], intensity: .8, power: .72 }).visible = false;
+  const sun = new THREE.DirectionalLight('#ffe0c0', 2.6), fill = new THREE.DirectionalLight('#dfe8ff', 1.4), rim = new THREE.DirectionalLight('#ffffff', 2.4); sun.position.set(14, 16, -20); fill.position.set(-14, 6, -16); rim.position.set(-8, 14, 18); scene.add(sun, fill, rim); shimmer.value = 1.1;
+  const S = W * 1.5, t = new THREE.WebGLRenderTarget(S, S, { samples: 4, colorSpace: THREE.SRGBColorSpace }), px = new Uint8Array(S * S * 4), pw = new Uint8Array(S * S * 4), a = document.createElement('canvas'), b = document.createElement('canvas'); a.width = a.height = S; b.width = b.height = W;
+  for (const n of names) {
+    const id = n.replace('*', ''); await loadCreature(id); const m = being(id, n !== id); m.seed = 1; m.live(.3); m.shut(0); scene.add(m.root); scene.updateMatrixWorld(true);
+    // Fit what the camera sees, point by point.
+    const cam = new THREE.PerspectiveCamera(24, 1, .1, 200), p = m.mesh.geometry.attributes.position, v = new THREE.Vector3(), box = m.mesh.geometry.boundingBox || (m.mesh.geometry.computeBoundingBox(), m.mesh.geometry.boundingBox), mid = box.getCenter(new THREE.Vector3()), far = box.getSize(new THREE.Vector3()).length() * 2.4;
+    cam.position.set(mid.x - Math.sin(.5) * far, mid.y + far * .12, mid.z - Math.cos(.5) * far); cam.lookAt(mid); cam.updateMatrixWorld(); let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (let i = 0; i < p.count; i += 7) { v.fromBufferAttribute(p, i).project(cam); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+    const k = Math.max(x1 - x0, y1 - y0) * 1.2; cam.setViewOffset(S, S, S * ((x0 + x1) / 4 + .5 - k / 4), S * (.5 - (y0 + y1) / 4 - k / 4), S * k / 2, S * k / 2);
+    // Fur leaves its own alpha behind, so take one picture on black and one on white: the difference is the real transparency.
+    R.setRenderTarget(t); for (const [bg, to] of [[0x000000, px], [0xffffff, pw]]) { R.setClearColor(bg, 1); R.clear(); R.render(scene, cam); R.readRenderTargetPixels(t, 0, 0, S, S, to); } R.setRenderTarget(null);
+    const o = a.getContext('2d'), im = o.createImageData(S, S), lin = x => (x /= 255) <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4, f = x => { x *= .55; x = (x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14); return 255 * Math.min(1, x) ** (1 / 2.2); };
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = ((S - 1 - y) * S + x) * 4, j = (y * S + x) * 4; let al = 0; for (let c = 0; c < 3; c++) al = Math.max(al, 1 - lin(pw[i + c]) + lin(px[i + c])); al = al < .02 ? 0 : Math.min(1, al); for (let c = 0; c < 3; c++) im.data[j + c] = al ? f(Math.min(1, lin(px[i + c]) / al)) : 0; im.data[j + 3] = al * 255; }
+    o.putImageData(im, 0, 0); const q = b.getContext('2d'); q.clearRect(0, 0, W, W); q.imageSmoothingQuality = 'high'; q.drawImage(a, 0, 0, W, W); done[id + (n === id ? '' : '_s')] = b.toDataURL('image/webp', .86); scene.remove(m.root);
+  }
+  document.title = 'ok';
+} catch (e) { document.title = 'ERR ' + e.stack; }
+</script>

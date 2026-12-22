@@ -1,5 +1,6 @@
 import { THREE, V, Mission, geo, part, limb, build, group, glow, emoji, worldPos, clamp, damp, rand, pick, hud } from './kit.js';
-import { FOES, MONSTERS, foe, monster, heart } from './models.js';
+import { heart } from './models.js';
+import { DEX, ROSTER, TYPES, foe, monster, shimmer } from './monsters.js';
 import { Scatter, groundMaterial, grassMesh, kinds, mountains } from './valley.js';
 import { photoSky, scan, triMat, hot, wind } from './assets.js';
 
@@ -14,8 +15,8 @@ export class Battle extends Mission {
     this.camera.fov = 50; this.camera.updateProjectionMatrix(); this.hearts = 6; this.camK = 0; this.#arena();
     const n = Math.max(1, this.players.length); this.team = [];
     this.players.forEach((p, i) => {
-      const m = monster(p.monster || Object.keys(MONSTERS)[i % 4]), x = (i - (n - 1) / 2) * (n > 3 ? 4.6 : 5.4); m.root.position.set(x, 0, 3 + Math.abs(x) * -.12); m.root.rotation.y = -x * -.03; m.root.scale.setScalar(1.05); s.add(m.root);
-      const tag = emoji(p.avatar, 1.2, p.color); tag.position.y = 5.9; m.root.add(tag); const bub = new THREE.Mesh(geo.sphere(3.1, 40, 28), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 }, t: { value: 0 } }, vertexShader: 'varying vec3 n,v,p; void main(){ p=position; vec4 m=modelViewMatrix*vec4(position,1.); n=normalize(normalMatrix*normal); v=normalize(-m.xyz); gl_Position=projectionMatrix*m; }', fragmentShader: 'varying vec3 n,v,p; uniform float k,t; void main(){ float f=pow(1.-abs(dot(n,v)),2.2); float h=.5+.5*sin(p.y*7.-t*7.); gl_FragColor=vec4(vec3(.18,.7,1.)*(f*2.6+.05+h*f*1.6)*k,1.); }' })); bub.position.y = 2.1; m.root.add(bub);
+      const m = monster(p.monster, ctx.shiny(p.monster)), tall = m.c.mesh.geometry.boundingBox.max.y, x = (i - (n - 1) / 2) * [0, 0, 7.6, 6.2, 4.8][n]; m.root.position.set(x, 0, 3 + Math.abs(x) * -.12); m.root.rotation.y = -x * -.03; m.root.scale.setScalar(Math.min(1.12, 4.9 / tall)); s.add(m.root);
+      const tag = emoji(p.avatar, 1.2, p.color); tag.position.y = tall + .9; m.root.add(tag); const bub = new THREE.Mesh(geo.sphere(3.1, 40, 28), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 }, t: { value: 0 } }, vertexShader: 'varying vec3 n,v,p; void main(){ p=position; vec4 m=modelViewMatrix*vec4(position,1.); n=normalize(normalMatrix*normal); v=normalize(-m.xyz); gl_Position=projectionMatrix*m; }', fragmentShader: 'varying vec3 n,v,p; uniform float k,t; void main(){ float f=pow(1.-abs(dot(n,v)),2.2); float h=.5+.5*sin(p.y*7.-t*7.); gl_FragColor=vec4(vec3(.18,.7,1.)*(f*2.6+.05+h*f*1.6)*k,1.); }' })); bub.position.y = 2.1; m.root.add(bub);
       p.b = { ph: 'wait', c: 0, move: 0, t: 0, m, bub, sh: 0, hop: 0 }; this.team.push(p);
     });
   }
@@ -44,65 +45,74 @@ export class Battle extends Mission {
 
   *script() {
     const { say, sfx } = this.ctx; hud.goal('⚔️', 'Monster Arena'); hud.callout('MONSTER ARENA', 'Your monsters are ready!', 3); say('Welcome to the monster arena! Your monsters are ready to battle!'); for (const p of this.team) { p.b.hop = 1; sfx('chirp'); yield .7; } yield 2;
-    for (const F of FOES) {
-      const f = this.foe = { ...foe(F), F, max: (this.ctx.gentle ? .75 : 1) * F.hp * (.45 + .55 * Math.max(1, this.team.length)), hit: 0, lunge: 0, dizzy: false }; f.hp = f.max; f.root.position.set(0, 26, -13); this.scene.add(f.root); this.drop = true; yield () => f.root.position.y <= .05; this.drop = false; this.jolt(1); sfx('thud'); sfx(F.boss ? 'bigroar' : 'grumble'); for (let i = 0; i < 7; i++) this.fx.dust(V(Math.cos(i * .9) * 3.4, .8, -13 + Math.sin(i * .9) * 3.4), 3.2, ['#a89a86', '#beb09a', '#8f8372']);
-      const W = Object.values(MONSTERS).find(m => m.type === F.weak); hud.callout((F.boss ? 'BOSS! ' : 'A WILD ') + F.name.toUpperCase(), F.boss ? 'The king of the mountain!' : 'appeared!', 3); say(F.boss ? `Oh wow! It is the boss! ${F.name}!` : `A wild ${F.name} appeared! It looks grumpy.`); yield 3.4;
+    for (const { id, sparkle } of this.ctx.wild) {
+      const F = DEX[id];
+      const f = this.foe = { ...foe(F, sparkle), F, max: (this.ctx.gentle ? .75 : 1) * F.hp * (.45 + .55 * Math.max(1, this.team.length)), hit: 0, lunge: 0, dizzy: false }; f.hp = f.max; f.root.position.set(0, 26, -13); const bb = f.c.mesh.geometry.boundingBox, fit = Math.min((F.boss ? 11.5 : 8.8) / bb.max.y, (F.boss ? 21 : 13) / (bb.max.x - bb.min.x)); f.root.scale.setScalar(fit); f.top = bb.max.y * fit; this.scene.add(f.root); this.drop = true; yield () => f.root.position.y <= .05; this.drop = false; this.jolt(1); sfx('thud'); sfx(F.boss ? 'bigroar' : 'grumble'); for (let i = 0; i < 7; i++) this.fx.dust(V(Math.cos(i * .9) * 3.4, .8, -13 + Math.sin(i * .9) * 3.4), 3.2, ['#a89a86', '#beb09a', '#8f8372']);
+      const seen = this.ctx.owned(id), kind = sparkle ? 'sparkly ' : ''; hud.callout((sparkle ? '✨ SPARKLY ' : F.boss ? 'BOSS! ' : 'A WILD ') + F.name.toUpperCase() + (sparkle ? ' ✨' : ''), sparkle ? 'Super rare!' : seen ? 'It came back to play!' : 'A brand new monster!', 3); if (sparkle) sfx('win'); say(sparkle ? `Wow! A rare sparkly ${F.name}!` : F.boss ? `Oh wow! It is a boss! ${F.name}!` : `A wild ${F.name} appeared! ${F.about}`); yield 3.6;
       say('Pick a move on your phone!'); this.ready(); let next = this.t + (F.boss ? 10 : 12);
       while (f.hp > 0) {
         yield () => f.hp <= 0 || this.t > next; if (f.hp <= 0) break;
         // The foe attacks: everyone lifts their phone like a shield.
         f.rage = true; sfx('grumble'); say(pick(['Shields up!', 'Look out! Shields up!', 'Hold up your shield!'])); this.ask('shield', 'SHIELDS UP! Lift your phone high!', '🛡️'); yield this.ctx.gentle ? 4 : 3;
         const did = this.did; this.prompt = null; f.rage = false; f.lunge = 1; sfx('whoosh'); yield .25;
-        for (const p of this.team) { const at = worldPos(p.b.m.root).add(V(0, 2.4, 0)); this.shots.fire(this.ball(F.id === 'rock' ? 'stone' : F.boss ? 'fire' : 'storm'), worldPos(f.root).add(V(0, 5, 2)), at, { time: .55, spin: 5, trail: q => this.trail(F.id === 'rock' ? 'stone' : F.boss ? 'fire' : 'zap', q), done: q => { if (p.little || did.has(p) || p.b.sh > .3) { sfx('shield'); this.star(p, 2, q); this.fx.burst(q, ['#7fe0ff', '#fff'], 22, { speed: 9, size: .22 }); this.ctx.fx(p, 'shield'); } else { sfx('hit'); this.jolt(.5); this.hearts = Math.max(0, this.hearts - 1); p.b.ph = 'dizzy'; p.b.t = 2.2; this.fx.explode(q, 1.6); this.ctx.fx(p, 'bump'); } } }); }
+        for (const p of this.team) { const at = worldPos(p.b.m.root).add(V(0, 2.4, 0)); this.shots.fire(this.ball(F.type), worldPos(f.root).add(V(0, f.top * .55, 2)), at, { time: .55, spin: 5, trail: q => this.trail(F.type, q), done: q => { if (p.little || did.has(p) || p.b.sh > .3) { sfx('shield'); this.star(p, 2, q); this.fx.burst(q, ['#7fe0ff', '#fff'], 22, { speed: 9, size: .22 }); this.ctx.fx(p, 'shield'); } else { sfx('hit'); this.jolt(.5); this.hearts = Math.max(0, this.hearts - 1); p.b.ph = 'dizzy'; p.b.t = 2.2; this.splash(F.type, q, 1.5); this.ctx.fx(p, 'bump'); } } }); }
         yield 1.4;
         if (this.hearts <= 0) { hud.callout('OH NO!', 'Our monsters need a cheer!', 2.5); say('Our monsters are tired! Shake your phones and cheer for them!'); yield* this.shakeUntilFull('SHAKE and CHEER!', '💖'); this.hearts = 6; sfx('ring'); for (const p of this.team) { p.b.hop = 1; this.hearts3d(p); } this.ready(); }
         next = this.t + (F.boss ? 8 : 10);
       }
       f.dizzy = true; for (const p of this.team) p.b.ph = 'wait'; hud.callout(F.name.toUpperCase() + ' IS DIZZY!', "Now's your chance!", 2.2); say(`${F.name} is dizzy! Throw your friend ball! Swing!`); yield 1.2;
       this.catching = true; this.ask('swing', 'SWING to throw the Friend Ball!', '🔮'); const t0 = this.t; yield () => this.did.size && this.t - t0 > .4 || this.t - t0 > 10; this.prompt = null; sfx('whoosh');
-      const orb = group(null, [0, 0, 0], new THREE.Mesh(geo.sphere(1.2, 48, 32), new THREE.MeshPhysicalMaterial({ color: '#e8a21c', metalness: .9, roughness: .18, clearcoat: 1, emissive: '#4a2400', emissiveIntensity: .5 })), build([part(geo.torus(1.2, .13, 16, 72), '#c9ccd2', [0, 0, 0], [Math.PI / 2, 0, 0], 1, true), part(geo.torus(.42, .09, 14, 40), '#c9ccd2', [0, 0, 1.14], [0, 0, 0], 1, true)], { mat: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: .15 }) }), new THREE.Mesh(geo.sphere(.33, 24, 16).translate(0, 0, 1.05), hot('#ff4d7a', 4))); orb.traverse(o => o.castShadow = true); let hit = false; const thrower = [...this.did][0] || this.team[0], from = thrower ? worldPos(thrower.b.m.root).add(V(0, 4, 0)) : V(0, 4, 4); this.shots.fire(orb, from, V(0, 5, -13), { time: .9, arc: 5, spin: 14, done: () => hit = true }); yield () => hit;
-      hud.flash('#fff', .8); sfx('zapbig'); this.fx.burst(V(0, 5, -13), ['#ffd447', '#fff', '#ff8fd0'], 50, { speed: 15, size: .4 }); this.scene.remove(f.root); this.scene.add(orb); orb.rotation.set(0, 0, 0); orb.position.set(0, 5, -13); this.orb = { o: orb, vy: 0, w: 0 }; this.camK = 1; yield 1.1;
+      const mid = Math.min(5, f.top * .55), orb = group(null, [0, 0, 0], new THREE.Mesh(geo.sphere(1.2, 48, 32), new THREE.MeshPhysicalMaterial({ color: '#e8a21c', metalness: .9, roughness: .18, clearcoat: 1, emissive: '#4a2400', emissiveIntensity: .5 })), build([part(geo.torus(1.2, .13, 16, 72), '#c9ccd2', [0, 0, 0], [Math.PI / 2, 0, 0], 1, true), part(geo.torus(.42, .09, 14, 40), '#c9ccd2', [0, 0, 1.14], [0, 0, 0], 1, true)], { mat: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: .15 }) }), new THREE.Mesh(geo.sphere(.33, 24, 16).translate(0, 0, 1.05), hot('#ff4d7a', 4))); orb.traverse(o => o.castShadow = true); let hit = false; const thrower = [...this.did][0] || this.team[0], from = thrower ? worldPos(thrower.b.m.root).add(V(0, 4, 0)) : V(0, 4, 4); this.shots.fire(orb, from, V(0, mid, -13), { time: .9, arc: 5, spin: 14, done: () => hit = true }); yield () => hit;
+      hud.flash('#fff', .8); sfx('zapbig'); this.fx.burst(V(0, mid, -13), ['#ffd447', '#fff', '#ff8fd0'], 50, { speed: 15, size: .4 }); this.scene.remove(f.root); this.scene.add(orb); orb.rotation.set(0, 0, 0); orb.position.set(0, mid, -13); this.orb = { o: orb, vy: 0, w: 0 }; this.camK = 1; yield 1.1;
       for (let i = 0; i < 3; i++) { this.orb.w = 1; sfx('wobble'); hud.callout(['WOBBLE…', 'WOBBLE…', 'WOBBLE…!'][i], '', .9); yield 1; }
-      this.fx.burst(orb.position, ['#ffd447', '#fff', '#7fe0ff', '#ff8fd0'], 60, { speed: 13, size: .35, up: 6, gravity: 8 }); sfx('win'); this.ctx.album(F); for (const p of this.team) { this.star(p, 5); p.b.hop = 2; } hud.callout('NEW FRIEND!', `${F.name} joined your team!`, 3.6); say(`Yay! ${F.name} is your new friend!`); yield 4; this.scene.remove(orb); this.orb = null; this.catching = false; this.camK = 0; this.foe = null; this.hearts = 6; yield .6;
+      this.fx.burst(orb.position, ['#ffd447', '#fff', '#7fe0ff', '#ff8fd0'], 60, { speed: 13, size: .35, up: 6, gravity: 8 }); sfx('win'); const count = this.ctx.album(F, sparkle); for (const p of this.team) { this.star(p, 5); p.b.hop = 2; } hud.callout('NEW FRIEND!', `${F.name} joined your team! ${count} of ${ROSTER.length} found`, 3.8); say(`Yay! ${F.name} is your ${kind}friend! ${seen && !sparkle ? '' : `That makes ${count} monsters in your book!`}`); yield 4.4; this.scene.remove(orb); this.orb = null; this.catching = false; this.camK = 0; this.foe = null; this.hearts = 6; yield .6;
     }
-    hud.callout('CHAMPIONS!', 'Every monster is your friend!', 5); say('You are the monster champions! Every monster is your friend!'); hud.goal('🏆', 'Monster champions!'); FOES.forEach((F, i) => { const m = foe(F); m.root.position.set((i - 1) * 8, 0, -9); this.scene.add(m.root); (this.pals ||= []).push(m); });
+    const all = this.ctx.found() === ROSTER.length; hud.callout(all ? 'YOU FOUND THEM ALL!' : 'CHAMPIONS!', all ? 'Your monster book is complete!' : 'All your new friends came to dance!', 5); say(all ? 'You did it! You found every single monster! You are monster masters!' : 'You are the monster champions! Next time, new monsters will come to play!'); hud.goal('🏆', all ? 'Monster masters!' : 'Monster champions!');
+    this.pals = this.ctx.wild.map(({ id, sparkle }, i, a) => { const m = foe(DEX[id], sparkle); m.root.scale.setScalar(Math.min(1.5, 7 / m.c.mesh.geometry.boundingBox.max.y)); m.root.position.set((i - (a.length - 1) / 2) * 9, 0, -9); this.scene.add(m.root); return m; });
     for (let i = 0; i < 12; i++) { this.fx.burst(V(rand(-16, 16), rand(8, 16), -14), [pick(['#ff5f8f', '#ffd84d', '#4dffb0', '#59c8ff']), '#fff'], 34, { speed: 10, size: .35, life: 1.3, gravity: 6 }); if (i % 2) sfx('pop'); yield .5; }
     this.ctx.finish('🏆', 'Monster champions!');
   }
   attack(p) {
     const b = p.b, f = this.foe; b.ph = 'rest'; b.t = 1.1; b.hop = 1; const { sfx } = this.ctx; if (!f || f.hp <= 0) return; const M = b.m.M, from = worldPos(b.m.root).add(V(0, 3, -1.4));
     if (b.move === 2) { this.hearts = Math.min(6, this.hearts + 2); sfx('ring'); this.star(p, 1, from); for (const q of this.team) this.hearts3d(q); return; }
-    const mega = b.move === 1, sup = M.type === f.F.weak, dmg = (mega ? 3.2 : 1) * (sup ? 1.5 : 1), n = mega ? 7 : 1; sfx(mega ? 'zapbig' : 'toss'); if (mega) hud.flash(M.color, .3);
-    for (let i = 0; i < n; i++) { const o = this.ball(M.type, mega ? 1.35 : .9); this.shots.fire(o, from.clone().add(V(rand(-1, 1) * (mega ? 1.4 : 0), i * .3, 0)), () => worldPos(f.root).add(V(0, 5, 1.5)), { time: .4 + i * .08, arc: 1 + (i % 3), spin: 6, trail: q => this.trail(M.type, q), done: at => {
+    const mega = b.move === 1, sup = M.beats.includes(f.F.type), dmg = (mega ? 3.2 : 1) * (sup ? 1.5 : 1), n = mega ? 7 : 1; sfx(mega ? 'zapbig' : 'toss'); if (mega) hud.flash(M.color, .3);
+    for (let i = 0; i < n; i++) { const o = this.ball(M.type, mega ? 1.35 : .9); this.shots.fire(o, from.clone().add(V(rand(-1, 1) * (mega ? 1.4 : 0), i * .3, 0)), () => worldPos(f.root).add(V(0, f.top * .55, 1.5)), { time: .4 + i * .08, arc: 1 + (i % 3), spin: 6, trail: q => this.trail(M.type, q), done: at => {
       this.splash(M.type, at, mega ? 2.6 : 1.7); if (i < n - 1) return; if (f.hp <= 0) return; f.hp -= dmg; f.hit = 1; sfx(mega ? 'boom' : 'hit'); this.jolt(mega ? .7 : .25); this.star(p, mega ? 3 : 1, at); this.ctx.fx(p, 'hit'); if (sup) hud.pop(this.camera, at.clone().add(V(0, 2.5, 0)), 'SUPER HIT!', '#ffe14d');
     } }); }
   }
   /** The thing that gets thrown, by element. */
   ball(type, k = 1) {
-    const g = new THREE.Group(), C = { fire: '#ff7a22', water: '#59b8ff', zap: '#ffe06a', storm: '#b98cff', leaf: '#a8e05a', stone: '#8a8075' }[type];
+    const g = new THREE.Group(), C = { fire: '#ff7a22', water: '#59b8ff', zap: '#ffe06a', leaf: '#a8e05a', ice: '#9fdcff', star: '#ffd9f4', stone: '#8a8075' }[type];
     if (type === 'stone') { const m = scan('rock_moss_set_01', 2.4 * k, Math.random() * 6 | 0); g.add(m); return g; }
     if (type === 'leaf') { for (let i = 0; i < 4; i++) { const m = fernLeaf(); m.rotation.set(rand(6), rand(6), rand(6)); m.scale.setScalar(1.3 * k); g.add(m); } }
     else if (type === 'water') g.add(new THREE.Mesh(geo.sphere(.75 * k, 32, 24), new THREE.MeshPhysicalMaterial({ color: '#2a86c8', roughness: .03, clearcoat: 1, transparent: true, opacity: .72, envMapIntensity: 2 })));
+    else if (type === 'ice') for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(this.shardG ||= new THREE.OctahedronGeometry(.5).scale(.45, 1.5, .45), this.shardM ||= new THREE.MeshPhysicalMaterial({ color: '#8fd4ff', roughness: .06, clearcoat: 1, flatShading: true, emissive: '#2a7ab8', emissiveIntensity: .5 })); m.scale.setScalar(k); m.rotation.set(rand(6), rand(6), rand(6)); g.add(m); }
+    else if (type === 'star') { this.starG ||= (() => { const q = new THREE.Shape(); for (let i = 0; i < 10; i++) q[i ? 'lineTo' : 'moveTo'](Math.sin(i * Math.PI / 5) * (i % 2 ? .4 : .9), Math.cos(i * Math.PI / 5) * (i % 2 ? .4 : .9)); return new THREE.ExtrudeGeometry(q, { depth: .16, bevelSize: .08, bevelThickness: .1, bevelSegments: 3 }).translate(0, 0, -.08); })(); const m = new THREE.Mesh(this.starG, hot('#ffc84a', 1.8)); m.scale.setScalar(k); g.add(m); }
     else g.add(new THREE.Mesh(geo.sphere((type === 'fire' ? .42 : .3) * k, 20, 14), hot(C, 6)));
-    const h = glow(C, 3.4 * k); h.material.opacity = type === 'water' || type === 'leaf' ? .35 : .9; g.add(h); return g;
+    const h = glow(C, 3.4 * k); h.material.opacity = type === 'fire' || type === 'zap' ? .9 : .35; g.add(h); return g;
   }
   trail(type, q) {
     if (type === 'fire') { this.fx.burst(q, ['#ff9a3c', '#ff5a10', '#ffd27a'], 2, { speed: 1.6, size: 1.2, life: .45, up: 1, grow: .4 }); if (Math.random() < .25) this.fx.burst(q, ['#2a2422'], 1, { kind: 'smoke', speed: .6, size: 1.4, life: .9, alpha: .4 }); }
     else if (type === 'water') this.fx.burst(q, ['#a8dcff', '#5fb4f0'], 2, { speed: 1.6, size: .16, life: .6, gravity: 9 });
     else if (type === 'zap') this.fx.burst(q, ['#fff6c0', '#ffd84d', '#c8a8ff'], 4, { speed: 7, size: .14, life: .22 });
     else if (type === 'leaf') this.fx.burst(q, ['#a8e05a', '#ffb0d0'], 1, { speed: 1.5, size: .2, life: .7, gravity: 2 });
+    else if (type === 'ice') this.fx.burst(q, ['#ffffff', '#9fdcff'], 2, { speed: 1.4, size: .15, life: .8, gravity: 1.5 });
+    else if (type === 'star') this.fx.burst(q, ['#ffd84d', '#ff9ae0', '#9ad0ff'], 2, { speed: 1.8, size: .2, life: .8 });
     else if (Math.random() < .5) this.fx.burst(q, ['#8a7d6c'], 1, { kind: 'smoke', speed: .6, size: 1.3, life: .7, alpha: .5 });
   }
   splash(type, at, r) {
     if (type === 'fire') this.fx.explode(at, r);
     else if (type === 'water') { this.fx.burst(at, ['#d8f0ff', '#7fc8ff'], 60, { speed: r * 7, size: .22, life: .9, gravity: 16, up: 4 }); this.fx.burst(at, ['#c8e4f4', '#e8f6ff'], 8, { kind: 'smoke', speed: r * 2, size: r * 1.4, life: .9, alpha: .5 }); }
     else if (type === 'zap') {  this.fx.burst(at, ['#fff6c0', '#ffd84d'], 50, { speed: r * 12, size: .16, life: .4 }); for (let i = 0; i < 4; i++) this.bolt(at.clone().add(V(rand(-3, 3), 14, rand(-2, 2))), at); }
+    else if (type === 'ice') { this.fx.burst(at, ['#ffffff', '#9fdcff', '#d8f2ff'], 60, { speed: r * 6, size: .2, life: 1.2, gravity: 7, up: 3 }); this.fx.burst(at, ['#dceefa', '#f4fbff'], 9, { kind: 'smoke', speed: r * 2, size: r * 1.5, life: 1.1, alpha: .5 }); }
+    else if (type === 'star') { this.fx.burst(at, ['#ffd84d', '#ff9ae0', '#9ad0ff', '#ffffff'], 70, { speed: r * 7, size: .28, life: 1.2, gravity: 2 }); }
+    else if (type === 'stone') { this.fx.burst(at, ['#c8a880', '#8f8372'], 40, { speed: r * 5, size: .2, life: .9, gravity: 16, up: 5 }); this.fx.burst(at, ['#a89a86', '#8f8372'], 9, { kind: 'smoke', speed: r * 2.4, size: r * 1.4, life: 1, alpha: .6 }); }
     else { this.fx.burst(at, ['#a8e05a', '#6fae3c', '#ffb0d0'], 40, { speed: r * 5, size: .26, life: 1.1, gravity: 5, up: 2 }); this.fx.burst(at, ['#7d9a4c', '#a8b870'], 6, { kind: 'smoke', speed: r * 2, size: r, life: .8, alpha: .5 }); }
   }
   bolt(a, b) { const pts = [], n = 14; for (let i = 0; i <= n; i++) pts.push(a.clone().lerp(b, i / n).add(V(rand(-1, 1), 0, rand(-1, 1)).multiplyScalar(i && i < n ? .8 : 0))); const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', .05), 40, .06, 5), this.boltM ||= hot('#fff2b0', 9)); this.scene.add(m); (this.bolts ||= []).push({ m, t: .16 + rand(.12) }); }
   hearts3d(p) { for (let i = 0; i < 6; i++) { const h = heart(rand(.25, .5)); h.position.copy(worldPos(p.b.m.root)).add(V(rand(-1.8, 1.8), rand(2, 4), rand(-1, 1))); this.scene.add(h); (this.floaters ||= []).push({ h, t: rand(1.2, 2), s: rand(6) }); } }
   update(dt) {
-    wind.value += dt; this.bolts = this.bolts?.filter(b => { b.t -= dt; b.m.visible = Math.random() < .8; if (b.t > 0) return true; this.scene.remove(b.m); b.m.geometry.dispose(); return false; }); this.floaters = this.floaters?.filter(f => { f.t -= dt; f.h.position.y += dt * 2.4; f.h.rotation.y = Math.sin(this.t * 3 + f.s) * .6; f.h.scale.multiplyScalar(1 - dt * (f.t < .5 ? 3 : 0)); if (f.t > 0) return true; this.scene.remove(f.h); return false; });
+    wind.value += dt; shimmer.value += dt; this.bolts = this.bolts?.filter(b => { b.t -= dt; b.m.visible = Math.random() < .8; if (b.t > 0) return true; this.scene.remove(b.m); b.m.geometry.dispose(); return false; }); this.floaters = this.floaters?.filter(f => { f.t -= dt; f.h.position.y += dt * 2.4; f.h.rotation.y = Math.sin(this.t * 3 + f.s) * .6; f.h.scale.multiplyScalar(1 - dt * (f.t < .5 ? 3 : 0)); if (f.t > 0) return true; this.scene.remove(f.h); return false; });
     if (Math.random() < dt * 5) this.fx.burst(V(rand(-24, 24), rand(.5, 5), rand(-30, -2)), ['#ffd88a', '#d8ffa0'], 1, { speed: .8, size: .12, life: 4, up: .3 });
     const cam = this.camera, f = this.foe; this.ck = damp(this.ck || 0, this.camK, 2.5, dt); const sway = Math.sin(this.t * .35) * 1.6;
     cam.position.set(sway * (1 - this.ck), 7.6 - this.ck * 3, 19.5 - this.ck * 19); cam.lookAt(0, 4 - this.ck * 2, -8 - this.ck * 5); this.shakeCam(.7);
@@ -112,15 +122,16 @@ export class Battle extends Mission {
       b.sh = damp(b.sh, this.did?.has(p) && this.prompt?.g === 'shield' ? 1 : 0, this.prompt ? 9 : 2.2, dt); b.bub.material.uniforms.k.value = b.sh; b.bub.material.uniforms.t.value = this.t; b.bub.visible = b.sh > .01;
       if ((b.ph === 'rest' || b.ph === 'dizzy') && b.t <= 0) b.ph = 'choose';
       if (b.ph === 'charge' && !this.prompt) { b.c += dt * (.05 + p.energy / 1.7); if (Math.random() < b.c * dt * 24) this.trail(m.M.type, worldPos(m.root).add(V(rand(-2, 2), rand(0, 4), rand(-1, 1)))); if (b.c >= 1) { b.ph = 'swing'; b.c = 1; b.t = .5; this.ctx.fx(p, 'ready'); } }
+      m.c.live(this.t, b.ph === 'charge' ? b.c : b.ph === 'rest' ? Math.max(0, b.t) : 0, b.ph === 'dizzy' ? .6 : 0);
       const breathe = Math.sin(this.t * 3 + m.root.position.x), buzz = b.ph === 'charge' ? b.c * .12 : 0; m.body.scale.set(1 - breathe * .02, 1 + breathe * .03, 1 - breathe * .02); m.body.position.set(rand(-buzz, buzz), Math.abs(Math.sin(b.hop * Math.PI)) * 2, b.ph === 'rest' ? -Math.sin(clamp(b.t / 1.1) * Math.PI) * 1.6 : 0); m.body.rotation.z = b.ph === 'dizzy' ? Math.sin(this.t * 9) * .22 : 0; const look = b.ph === 'choose' || b.ph === 'wait' && !f || b.ph === 'wait' && this.t < 5; b.yaw = damp(b.yaw ?? 2.6, look && !this.prompt ? (m.root.position.x > 0 ? 2.55 : -2.55) + Math.sin(this.t * .8 + m.root.position.x) * .15 : m.root.position.x > 0 ? .5 : -.5, 5, dt); m.body.rotation.y = b.yaw;
     }
     if (f) {
-      if (this.drop) f.root.position.y = Math.max(0, f.root.position.y - 34 * dt);
+      this.mood = damp(this.mood || 0, f.rage || f.lunge > .1 ? 1 : 0, 6, dt); f.c.live(this.t, this.mood, f.dizzy ? .6 : Math.min(.8, f.hit)); if (this.drop) f.root.position.y = Math.max(0, f.root.position.y - 34 * dt);
       f.hit = Math.max(0, f.hit - dt * 2.4); f.lunge = Math.max(0, f.lunge - dt * 1.5); const br = Math.sin(this.t * 2.4), rage = f.rage ? .13 : 0; f.body.scale.set(1 - br * .02 + f.hit * .1, 1 + br * .035 - f.hit * .14, 1); f.body.position.set(rand(-1, 1) * (f.hit * .16 + rage), Math.abs(br) * .15, Math.sin(f.lunge * Math.PI) * 1.8 - f.hit * .4); f.body.rotation.z = f.dizzy ? Math.sin(this.t * 6) * .25 : Math.sin(this.t * 1.2) * .04; f.body.rotation.x = f.rage ? -.16 : 0;
-      if (f.dizzy && Math.random() < dt * 10) this.fx.burst(worldPos(f.root).add(V(Math.cos(this.t * 4) * 3, 10, Math.sin(this.t * 4) * 3)), ['#ffe14d', '#fff'], 1, { speed: .6, size: .35 });
+      if (f.dizzy && Math.random() < dt * 10) this.fx.burst(worldPos(f.root).add(V(Math.cos(this.t * 4) * 3, f.top + .4, Math.sin(this.t * 4) * 3)), ['#ffe14d', '#fff'], 1, { speed: .6, size: .35 });
       if (f.max && !this.catching && !f.dizzy) hud.goal(f.F.icon, `${f.F.name}   ${'❤️'.repeat(this.hearts)}${'🤍'.repeat(6 - this.hearts)}`, f.hp / f.max, '#ff5f6d');
     }
     if (this.orb) { const o = this.orb; o.vy -= 26 * dt; o.o.position.y += o.vy * dt; if (o.o.position.y < 1.2) { o.o.position.y = 1.2; o.vy = Math.abs(o.vy) > 4 ? -o.vy * .45 : 0; } o.w = Math.max(0, o.w - dt * 1.4); o.o.rotation.z = Math.sin(o.w * 14) * .5 * o.w; }
-    this.pals?.forEach((m, i) => { m.body.position.y = Math.abs(Math.sin(this.t * 5 + i)) * 1.2; });
+    this.pals?.forEach((m, i) => { m.c.live(this.t); m.body.position.y = Math.abs(Math.sin(this.t * 5 + i)) * 1.2; });
   }
 }

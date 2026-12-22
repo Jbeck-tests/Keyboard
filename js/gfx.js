@@ -1,5 +1,6 @@
 // Renderer, physical sky lighting and film-style post-processing.
 import * as THREE from '../vendor/three.min.js';
+import { lod } from './creature.js';
 
 export const NOISE = `
 float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
@@ -64,6 +65,6 @@ export class Gfx {
   size(w, h) { this.w = w; this.h = h; this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(this.ratio); this.composer.setSize(w, h); }
   render(scene, camera, t = 0) { this.renderer.info.reset(); this.pass.scene = scene; this.pass.camera = camera; this.grade.uniforms.uT.value = t % 10; this.composer.render(); }
   /** 3 = everything, 0 = lightest. Dropped automatically when the TV or laptop can't keep up. */
-  setLevel(n) { this.level = n; this.ratio = Math.min(devicePixelRatio, [.6, .75, 1, 1.5][n]); this.#compose(); this.look(this.lookNow); this.renderer.shadowMap.enabled = n > 0; this.renderer.shadowMap.needsUpdate = true; this.pass.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); this.onLevel?.(n); }
+  setLevel(n) { this.level = lod.level = n; this.ratio = Math.min(devicePixelRatio, [.6, .75, 1, 1.5][n]); this.#compose(); this.look(this.lookNow); this.renderer.shadowMap.enabled = n > 0; this.renderer.shadowMap.needsUpdate = true; this.pass.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); this.onLevel?.(n); }
   pace(raw) { if (this.fixed) return; this.slow = raw > .03 && raw < .3 ? this.slow + 1 : Math.max(0, this.slow - .5); if (this.slow > 60 && this.level > 0) { this.slow = 0; this.setLevel(this.level - 1); } }
 }

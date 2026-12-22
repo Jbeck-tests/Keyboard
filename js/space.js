@@ -1,5 +1,7 @@
 import { THREE, V, Mission, geo, part, limb, build, group, glow, bolt, aimAt, rayPoint, worldPos, clamp, damp, lerp, rand, pick, hud } from './kit.js';
-import { saucer, shipParts, foe } from './models.js';
+import { saucer, shipParts } from './models.js';
+import { DEX, foe } from './monsters.js';
+import { has } from './creature.js';
 import { deepSpace, earth, giant, asteroidMesh } from './cosmos.js';
 import { hullMat, hot, glass, plasma, wind } from './assets.js';
 
@@ -109,7 +111,7 @@ export class Space extends Mission {
   #boss() {
     const b = this.boss = new THREE.Group(), g = build([S(lathe([[0, -3.4], [3, -3.2], [5.2, -2.2], [9.5, -1.1], [12, -.1], [11.8, .5], [9, 1.5], [6.4, 2.3], [5.4, 3]], 120), '#767c86', [0, 0, 0], [0, 0, 0], [1, 1, .72]), S(geo.torus(11.7, .42, 14, 120), '#8a2a1c', [0, .2, 0], [Math.PI / 2, 0, 0], [1, .72, 1]), S(geo.torus(5.5, .4, 14, 80), '#3a3e46', [0, 2.9, 0], [Math.PI / 2, 0, 0], [1, .8, 1]), S(geo.cyl(3, 2.2, 1.2, 60), '#2c3037', [0, -3.6, 0], [0, 0, 0], [1, 1, .72]),
       ...Array.from({ length: 16 }, (_, i) => { const a = i * .3927; return S(rbox(rand(.8, 1.8), rand(.5, 1.1), rand(.8, 1.6), .12), pick(['#5a606a', '#8d939c', '#444952']), [Math.cos(a) * 8.6, 1.6, Math.sin(a) * 6.2], [0, -a, 0]); }), ...[-1, 1].flatMap(s => [S(geo.cyl(.12, .5, 5, 20), '#8d939c', [s * 8, 4, -1], [0, 0, s * -.35]), S(rbox(1.2, .5, 5, .2), '#8a2a1c', [s * 10.4, 1, 1], [0, s * .4, 0])])], { shadow: false, mat: hullMat({ scale: .5, metal: .8, rough: .38, lit: 1 }) });
-    const rim = new THREE.Mesh(geo.torus(11.95, .07, 8, 140), hot('#ff5a3a', 6)); rim.rotation.x = Math.PI / 2; rim.scale.y = .72; rim.position.y = -.35; b.add(rim); const cap = foe({ id: 'puff', size: 1.15 }, '#a5e07a'); cap.root.position.y = 2; b.add(cap.root); this.captain = cap; const lamp = new THREE.PointLight('#d8ffe0', 60, 30); lamp.position.set(0, 7, 6); b.add(lamp); const dome = new THREE.Mesh(geo.sphere(5.3, 56, 28), glass('#c4ffd8', .13)); dome.position.y = 2.8; dome.scale.set(1, 1.05, .82); b.add(dome);
+    const rim = new THREE.Mesh(geo.torus(11.95, .07, 8, 140), hot('#ff5a3a', 6)); rim.rotation.x = Math.PI / 2; rim.scale.y = .72; rim.position.y = -.35; b.add(rim); const cap = foe({ ...DEX[has('octo') ? 'octo' : 'bubble'], size: 1.15 }); cap.root.position.y = 2; b.add(cap.root); this.captain = cap; const lamp = new THREE.PointLight('#d8ffe0', 60, 30); lamp.position.set(0, 7, 6); b.add(lamp); const dome = new THREE.Mesh(geo.sphere(5.3, 56, 28), glass('#c4ffd8', .13)); dome.position.y = 2.8; dome.scale.set(1, 1.05, .82); b.add(dome);
     b.add(g); b.position.set(0, 60, -120); this.scene.add(b);
     const hp = this.ctx.gentle ? 5 + 2 * Math.max(1, this.players.length) : 7 + 5 * Math.max(1, this.players.length);
     for (const x of [-9, -4, 4, 9]) { const c = new THREE.Mesh(geo.sphere(1.25, 32, 20), this.cannonM ||= plasma('#c01808', '#ffa060')); c.add(glow('#ff3d3d', 7)); c.position.set(x, -1.7, Math.sqrt(1 - (x / 13) ** 2) * 7.8); b.add(c, build([S(geo.torus(1.45, .32, 14, 40), '#3a3e46', [x, -1.7, c.position.z - .1])], { shadow: false, mat: this.gateMat ||= hullMat({ scale: 1.4, metal: .85, rough: .3 }) })); this.objs.push({ kind: 'cannon', obj: c, r: 1.5, hp, v: V(), spin: V(), fixed: true, next: rand(2, 6) }); }

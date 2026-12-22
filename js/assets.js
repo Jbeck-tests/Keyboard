@@ -1,6 +1,6 @@
 // Loads photo textures, scanned models and creatures, and makes the materials that use them.
 import * as THREE from '../vendor/three.min.js';
-import { loadCreature, detail } from './creature.js';
+import { loadCreature, detail, has } from './creature.js';
 const url = p => new URL('../assets/' + p, import.meta.url).href;
 export const tex = {}, model = {}, hdr = {};
 export const wind = { value: 0 };
@@ -8,7 +8,7 @@ export const wind = { value: 0 };
 async function texture(name, srgb, repeat = true) {
   const t = await new THREE.TextureLoader().loadAsync(url(`textures/${name}.webp`)); if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return tex[name] = t;
 }
-async function sky(name) {
+export async function sky(name) {
   const [img, h] = await Promise.all([new THREE.TextureLoader().loadAsync(url(`sky/${name}.webp`)), new THREE.HDRLoader().loadAsync(url(`sky/${name}.hdr`))]);
   img.colorSpace = THREE.SRGBColorSpace; img.wrapS = THREE.RepeatWrapping; h.mapping = THREE.EquirectangularReflectionMapping; hdr[name] = { img, env: h };
 }
@@ -54,7 +54,10 @@ export function triMat(name, { scale = .2, tint = '#ffffff', rough = .85, metal 
 
 const T = ['rocky_trail', 'forrest_ground_01', 'rock_face_03', 'mossy_rock', 'sandy_gravel', 'pine_bark', 'bark_brown_02', 'palm_tree_bark', 'rock_boulder_dry'];
 const M = ['fern_02', 'anthurium_botany_01', 'calathea_orbifolia_01', 'shrub_03', 'shrub_sorrel_01', 'weed_plant_02', 'rock_moss_set_01', 'rock_moss_set_02', 'namaqualand_boulder_02', 'namaqualand_boulder_04', 'moon_rock_01', 'moon_rock_02', 'moon_rock_03', 'moon_rock_04', 'moon_rock_05', 'dead_tree_trunk', 'tree_stump_01', 'food_apple_01', 'food_lime_01', 'food_pomegranate_01', 'food_avocado_01', 'food_pears_asian_01', 'bananas', 'tree_pine_a', 'tree_pine_b', 'tree_oak_a', 'tree_oak_b', 'tree_ash_a', 'tree_bush_a', 'tree_bush_b'];
-const C = ['trex', 'bronto', 'ptero', 'baby', 'ember', 'bubble', 'zap', 'leaf', 'puff', 'rock', 'dragon'];
+const C = ['trex', 'bronto', 'ptero', 'baby', 'ember', 'bubble', 'zap', 'leaf'];
+const wanted = new Map();
+/** Fetch creatures that are not needed at the start. Says which of them are ready. */
+export async function need(ids) { await Promise.all(ids.map(id => { if (has(id)) return; if (!wanted.has(id)) wanted.set(id, loadCreature(id).catch(() => {}).finally(() => wanted.delete(id))); return wanted.get(id); })); return ids.filter(has); }
 export async function loadAll(progress = () => {}) {
   let done = 0; const jobs = [...T.flatMap(n => [() => texture(n + '_diff', true), () => texture(n + '_nor', false)]), ...['leaf_oak', 'leaf_ash', 'leaf_pine', 'earth', 'earth_night'].map(n => () => texture(n, true)), ...['day', 'dusk'].map(n => () => sky(n)), ...M.map(n => () => glb(n)), ...C.map(n => () => loadCreature(n))];
   const total = jobs.length, run = async () => { for (let j; j = jobs.shift();) { for (let i = 0; ; i++) try { await j(); break; } catch (e) { if (i > 2) throw e; await new Promise(r => setTimeout(r, 600)); } progress(++done / total); } };

@@ -69,6 +69,21 @@ h2{font:400 calc(var(--u)*4.6)/1 var(--display);margin:0;-webkit-text-stroke:cal
 #scores div{background:#132038d9;border-radius:9em;padding:calc(var(--u)*.4) calc(var(--u)*1.4) calc(var(--u)*.4) calc(var(--u)*.5);display:flex;gap:.4em;align-items:center;font:400 calc(var(--u)*2)/1 var(--display)}
 #scores i{font-style:normal;width:1.7em;height:1.7em;border-radius:50%;display:grid;place-items:center}
 #scores .away{opacity:.45}
+#bookBtn{margin-top:calc(var(--u)*1.6);font-size:calc(var(--u)*2.2);background:#7a4fd0;box-shadow:0 .16em 0 #4a2c8a}
+#book{background:#0e1a30e6;padding:calc(var(--u)*2) calc(var(--u)*3);display:flex;flex-direction:column;gap:calc(var(--u)*1)}
+.bookTop{display:flex;align-items:center;gap:calc(var(--u)*3)}.bookTop h1{font-size:calc(var(--u)*4.6);flex:none}.bookTop h2{font-size:calc(var(--u)*3);flex:1}.bookTop .big{font-size:calc(var(--u)*2)}
+#bookGrid{display:grid;grid-template-columns:repeat(8,1fr);gap:calc(var(--u)*.9);flex:1;min-height:0}
+#bookText{margin:0;max-width:none;text-align:center;font:400 calc(var(--u)*2.7)/1.2 var(--display);min-height:1.2em}
+.pic{display:grid;justify-items:center;font:400 calc(var(--u)*1.5)/1.1 var(--display)}.pic img{width:calc(var(--u)*9);height:calc(var(--u)*9);object-fit:contain;display:block}
+.crew .pic img{width:calc(var(--u)*14);height:calc(var(--u)*14)}
+.center .crew div:has(>.pic){position:relative}.center .crew div:has(>.pic)>i{position:absolute;left:calc(var(--u)*-1);top:0;z-index:1;width:calc(var(--u)*5.5);height:calc(var(--u)*5.5);font-size:calc(var(--u)*3.2)}
+#bookGrid .mon{background:color-mix(in srgb,var(--c) 38%,#16233f);border-radius:calc(var(--u)*1.3);align-content:center;font-size:calc(var(--u)*1.35);transition:transform .2s;cursor:pointer}
+#bookGrid img{width:calc(var(--u)*10);height:calc(var(--u)*10)}
+#bookGrid .unknown{background:#16233f}.unknown img{filter:brightness(0) opacity(.55)}.unknown b{opacity:.6}
+#bookGrid .shiny{box-shadow:inset 0 0 0 calc(var(--u)*.35) var(--sun)}
+#bookGrid .open{transform:scale(1.18);z-index:2;box-shadow:0 0 0 calc(var(--u)*.4) var(--cream),0 calc(var(--u)*1) calc(var(--u)*3) #000c}
+#resAlbum{display:flex;gap:calc(var(--u)*2);align-items:center;font-size:calc(var(--u)*2)}#resAlbum .pic{font-size:calc(var(--u)*2)}#resAlbum img{width:calc(var(--u)*13);height:calc(var(--u)*13)}#resAlbum .count{font:400 calc(var(--u)*2.4)/1.1 var(--display);max-width:8em;color:var(--sun)}
+#results{gap:calc(var(--u)*1.2)}#results h1{font-size:calc(var(--u)*6)}#results .crew{margin-top:0}#results .crew i{width:calc(var(--u)*8);height:calc(var(--u)*8);font-size:calc(var(--u)*4.6)}#results h2{margin:0}
 #mini{position:absolute;left:calc(var(--u)*2);top:calc(var(--u)*2);font:400 calc(var(--u)*1.7)/1 var(--display);background:#132038b0;padding:.5em .8em;border-radius:.6em}
 </style>
 </head>
@@ -89,12 +104,13 @@ h2{font:400 calc(var(--u)*4.6)/1 var(--display);margin:0;-webkit-text-stroke:cal
 
   <section class="screen" id="lobby" hidden>
     <div class="join"><div id="qr"></div><p>Scan with your phone camera<br>Room code</p><b id="code">····</b></div>
-    <div><h1>Who's playing?</h1><div class="crew" id="crew"></div><p class="note" id="note"></p></div>
+    <div><h1>Who's playing?</h1><div class="crew" id="crew"></div><p class="note" id="note"></p><button class="big" id="bookBtn"></button></div>
     <div class="cards" id="cards"></div>
   </section>
 
+  <section class="screen" id="book" hidden><div class="bookTop"><h1>Monster Book</h1><h2 id="bookCount"></h2><button class="big" id="bookBack">Close</button></div><div id="bookGrid"></div><p class="lead" id="bookText"></p></section>
   <section class="screen center" id="setup" hidden><h2 id="setupTitle"></h2><div class="crew" id="setupCrew"></div><p class="lead" id="setupHint" style="margin:0"></p><button class="big" id="go">Start!</button><button class="quiet" id="pace"></button><button class="quiet" id="gfx"></button><button class="quiet" id="back" style="margin-top:-1em">Pick a different adventure</button></section>
-  <section class="screen center" id="results" hidden><h1 id="resTitle"></h1><h2 id="resStars"></h2><div class="crew" id="resCrew"></div><p class="lead" id="resAlbum" style="margin:0"></p><button class="big" id="again">Next adventure!</button></section>
+  <section class="screen center" id="results" hidden><h1 id="resTitle"></h1><h2 id="resStars"></h2><div class="crew" id="resCrew"></div><div id="resAlbum"></div><button class="big" id="again">Next adventure!</button></section>
   <section class="screen center" id="paused" hidden><h2>Paused</h2><p class="lead">Waiting for a phone to come back. Wake it up, or scan again:</p><div class="join" id="qr2"></div></section>
 </div>
 <noscript>Couch Quest needs JavaScript.</noscript>

@@ -1,6 +1,6 @@
 """Sculpts the creatures as signed distance fields and bakes them to skinned meshes.
 
-  python3 tools/sculpt.py [name ...]      (needs numpy, scikit-image, fast-simplification)
+  python3 tools/sculpt.py [name ...]      (needs numpy, scipy, scikit-image, fast-simplification)
 
 Every body part belongs to a bone. Parts melt together with a smooth union, get wrinkles,
 and are turned into one mesh with normals, colours, baked shading and bone weights.
@@ -45,7 +45,7 @@ def smin(a, b, k): h = np.maximum(k - np.abs(a - b), 0) / k; return np.minimum(a
 class Sculpt:
     def __init__(s, name, cell, tris, paint, wrinkle=None, soft=.25, detail=1.0, rough=.62):
         s.name, s.cell, s.tris, s.paint, s.wrinkle, s.soft, s.detail, s.rough = name, cell, tris, paint, wrinkle, soft, detail, rough
-        s.bones, s.parts, s.cuts, s.extra = [], [], [], []
+        s.bones, s.parts, s.cuts, s.extra, s.eyes, s.lids = [], [], [], [], [], {}
     def bone(s, name, parent, at): s.bones.append((name, parent, A(*at))); return name
     def idx(s, n): return [b[0] for b in s.bones].index(n)
     def cone(s, bone, a, b, r1, r2, k=.4, sq=None, mirror=False):
@@ -57,27 +57,48 @@ class Sculpt:
             n = bone if m == 1 else bone.replace('R', 'L'); c_ = A(*c) * A(m, 1, 1); r_ = A(*r); R = max(r)
             (s.cuts if cut else s.parts).append((s.idx(n), lambda p, c_=c_, r_=r_: ell(p, c_, r_, rot), k, c_ - R, c_ + R))
     # Hard details added as their own little meshes: teeth, claws, horns, eyes.
-    def spike(s, bone, a, b, r, color, bend=(0, 0, 0), n=8, m=6, rough=.35, mirror=False, flat=1.0, tip='#fff8e6'):
+    def spike(s, bone, a, b, r, color, bend=(0, 0, 0), n=8, m=6, rough=.35, mirror=False, flat=1.0, tip='#fff8e6', glow=0, power=.75, side=None):
         for sg in ((1, -1) if mirror else (1,)):
             f = A(sg, 1, 1); a_, b_, be = A(*a) * f, A(*b) * f, A(*bend) * f; d = b_ - a_; d = d / np.linalg.norm(d); u = np.cross(d, A(0, 1, 0) if abs(d[1]) < .9 else A(1, 0, 0)); u /= np.linalg.norm(u); v = np.cross(d, u); P, C = [], []
+            if side is not None: v = A(*side) * f; v = v - d * (v @ d); v /= np.linalg.norm(v); u = np.cross(v, d)
             for i in range(m + 1):
-                t = i / m; c = a_ + (b_ - a_) * t + be * np.sin(t * np.pi / 2) * t; rr = r * (1 - t) ** .75
+                t = i / m; c = a_ + (b_ - a_) * t + be * np.sin(t * np.pi / 2) * t; rr = r * (1 - t) ** power
                 for j in range(n): an = j / n * 2 * np.pi; P.append(c + (u * np.cos(an) + v * np.sin(an) * flat) * rr); C.append(mix(col(color), col(tip), np.array(t ** 1.3)))
             I = [q for i in range(m) for j in range(n) for q in ((i * n + j, i * n + (j + 1) % n, (i + 1) * n + j), ((i + 1) * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n))]
-            s._add(bone if sg == 1 else bone.replace('R', 'L'), P, I, C, rough)
-    def eye(s, bone, c, r, look, iris, dark, slit=True, mirror=True, white='#4a3626', pupil=.34, iris_r=.62):
+            s._add(bone if sg == 1 else bone.replace('R', 'L'), P, I, C, rough, glow=glow)
+    def surf(s, p, d):
+        """Where a line coming in along -d first touches the body, starting beyond p."""
+        d = A(*d) / np.linalg.norm(d); q = A(*p) + d * 4
+        for _ in range(90):
+            h = float(s.field(q[None])[0])
+            if h < .004: break
+            q = q - d * min(max(h * .7, .004), .5)
+        return q
+    def eye(s, bone, c, r, look, iris, dark, slit=False, mirror=True, white='#e4ddd2', pupil=.5, iris_r=.82, lid='#5a4a3c', open=52, low=54, out=.42, shine=True, glow=0):
+        """An eyeball set into the surface near c, with a lower lid and an upper lid that can blink."""
+        d0 = A(*look) / np.linalg.norm(look); c0 = s.surf(c, d0) - d0 * r * (1 - out)
         for sg in ((1, -1) if mirror else (1,)):
-            f = A(sg, 1, 1); c_ = A(*c) * f; d = A(*look) * f; d /= np.linalg.norm(d); up = A(0, 1, 0); u = np.cross(up, d); u /= np.linalg.norm(u); w = np.cross(d, u); P, C = [], []; m, n = 26, 28
+            f = A(sg, 1, 1); c_ = c0 * f; d = d0 * f; u = np.cross(A(0, 1, 0), d); u /= np.linalg.norm(u); w = np.cross(d, u); P, C, G = [], [], []; m, n = 26, 28; s.eyes.append((c_, r))
             for i in range(m + 1):
                 th = (i / m) ** 1.35 * np.pi
                 for j in range(n + 1):
-                    an = j / n * 2 * np.pi; x, y = np.sin(th) * np.cos(an), np.sin(th) * np.sin(an); P.append(c_ + (u * x + w * y + d * np.cos(th)) * r * (1.05 if th < .7 else 1)); rad = np.sin(th) if th < 1.57 else 1
-                    pr = np.hypot(x / (.26 if slit else 1), y / (1.35 if slit else 1)) / pupil; streak = .8 + .4 * _g[int(j * 2.7) % 32, 3, int(rad * 9)]
-                    k = col(iris) * streak * (.55 + .9 * smooth(iris_r, .1, rad)); k = mix(k, col(dark), smooth(iris_r * .82, iris_r * .98, rad)); k = mix(k, col(white), smooth(iris_r, iris_r * 1.12, rad)); k = k * smooth(.9, 1.12, pr) if th < 1.57 else k; C.append(k)
+                    an = j / n * 2 * np.pi; x, y = np.sin(th) * np.cos(an), np.sin(th) * np.sin(an); P.append(c_ + (u * x + w * y + d * np.cos(th)) * r * (1.04 if th < .7 else 1)); rad = np.sin(th) if th < 1.57 else 1
+                    pr = np.hypot(x / (.3 if slit else 1), y / (1.3 if slit else 1)) / pupil; streak = .7 + .6 * _g[int(j * 2.7) % 32, 3, int(rad * 9)]
+                    k = col(iris) * streak * (.6 + .9 * smooth(iris_r, .1, rad)) * (1.25 - .5 * y); k = mix(k, col(dark), smooth(iris_r * .8, iris_r * .98, rad)); k = mix(k, col(white), smooth(iris_r, iris_r * 1.1, rad)); k = k * smooth(.88, 1.1, pr) if th < 1.57 else k
+                    hl = smooth(.17, .1, np.hypot(x + .24, y - .3)) * (th < 1.57) * shine; k = mix(k, A(1, 1, 1), hl); C.append(k); G.append(max(hl * .5, glow * float(smooth(iris_r, iris_r * .8, rad)) * (th < 1.57)))
             I = [q for i in range(m) for j in range(n) for q in ((i * (n + 1) + j, (i + 1) * (n + 1) + j, i * (n + 1) + j + 1), ((i + 1) * (n + 1) + j, (i + 1) * (n + 1) + j + 1, i * (n + 1) + j + 1))]
-            s._add(bone, P, I, C, .04)
-    def sheet(s, bones, P, I, C, W, rough=.6): s.extra.append((None, np.array(P), np.array(I), np.array(C), rough, W, bones))
-    def _add(s, bone, P, I, C, rough): s.extra.append((s.idx(bone), np.array(P), np.array(I), np.array(C), rough, None, None))
+            s._add(bone, P, I, C, .04, glow=np.array(G))
+            for k, (h, al) in enumerate(((w, open), (-w, low))):
+                a = np.radians(al); h = h * np.cos(a) - d * np.sin(a); q = np.cross(h, u); P, C = [], []; name = bone
+                if k == 0: name = f'lid{len(s.lids)}'; s.bone(name, bone, c_); s.lids[name] = [*u.round(4).tolist(), round(np.radians(open + low), 4)]
+                for i in range(12):
+                    th = np.radians([0, 15, 30, 45, 58, 68, 76, 83, 88, 91, 91, 90][i]); R = r * [1.12, 1.12, 1.12, 1.12, 1.125, 1.135, 1.15, 1.16, 1.15, 1.12, 1.06, .98][i]
+                    for j in range(33): ph = j / 32 * 2 * np.pi; P.append(c_ + R * (h * np.cos(th) + (u * np.cos(ph) + q * np.sin(ph)) * np.sin(th))); C.append(col(lid) * (.3 if i > 9 else 1 - .22 * (i > 7)))
+                I = np.array([q for i in range(11) for j in range(32) for q in ((i * 33 + j, i * 33 + j + 1, (i + 1) * 33 + j), ((i + 1) * 33 + j, i * 33 + j + 1, (i + 1) * 33 + j + 1))]); P = np.array(P); t = I[33 * 6]; 
+                if np.cross(P[t[1]] - P[t[0]], P[t[2]] - P[t[0]]) @ (P[t[0]] - c_) < 0: I = I[:, ::-1]
+                s._add(name, P, I, C, .5, det=.45, keep=True)
+    def sheet(s, bones, P, I, C, W, rough=.6, glow=0, aux=0): s.extra.append(dict(P=np.array(P), I=np.array(I), C=np.array(C), rough=rough, w=W, glow=glow, aux=aux, det=0))
+    def _add(s, bone, P, I, C, rough, glow=0, det=0, keep=False): s.extra.append(dict(b=s.idx(bone), P=np.array(P), I=np.array(I), C=np.array(C), rough=rough, w=None, glow=glow, aux=0, det=det, keep=keep))
 
     def field(s, p, bbox=None):
         d = np.full(p.shape[:-1], 9.0)
@@ -109,23 +130,24 @@ class Sculpt:
         for i, q in enumerate(par):
             if q >= 0: near[i, q] = near[q, i] = True
         W = np.exp(-(D - D.min(1, keepdims=True)) / s.soft) * near[dom]
-        C = s.paint(v, N, ao, dom, [b[0] for b in s.bones]); cc, R, det, *fur = C; fur = fur[0] if fur else np.zeros(len(v))
-        out = [(v, N, cc, ao, R, det, W, f)]; FUR = [fur]
-        for b, P, I, c, rough, w, names in s.extra:
-            fn = np.zeros_like(P); t = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
+        C = s.paint(v, N, ao, dom, [b[0] for b in s.bones]); zero = np.zeros(len(v)); cc, R, det, fur, glow, aux = [*C, *[zero] * (6 - len(C))]
+        for c, r in s.eyes: q = np.linalg.norm(v - c, axis=1) / r; had = fur > 0; fur = fur * (.12 + .88 * smooth(1.25, 2.4, q)); ao = ao * (.45 + .55 * smooth(1.05, 1.7, q)); cc = cc * (1 - .5 * smooth(2.1, 1.3, q) * had)[:, None]
+        out = [(v, N, cc, ao, R, det, W, f)]; FUR, GLOW, AUX = [fur], [glow], [aux]
+        for e in s.extra:
+            P, I, w = e['P'], e['I'], e['w']; fn = np.zeros_like(P); t = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
             for j in range(3): np.add.at(fn, I[:, j], t)
-            fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-9)
+            fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-9); L = len(P)
             if w is None:
-                if (fn * (P - P.mean(0))).sum() < 0: I, fn = I[:, ::-1], -fn
-                w = np.zeros((len(P), nb)); w[:, b] = 1
-            FUR.append(np.zeros(len(P))); out.append((P, fn, c, np.ones(len(P)), np.full(len(P), rough), np.full(len(P), 0.0), w, I))
+                if not e['keep'] and (fn * (P - P.mean(0))).sum() < 0: I, fn = I[:, ::-1], -fn
+                w = np.zeros((L, nb)); w[:, e['b']] = 1
+            FUR.append(np.zeros(L)); GLOW.append(np.zeros(L) + e['glow']); AUX.append(np.zeros(L) + e['aux']); out.append((P, fn, e['C'], np.ones(L), np.full(L, e['rough']), np.full(L, float(e['det'])), w, I))
         base = np.cumsum([0] + [len(o[0]) for o in out]); cat = lambda i: np.concatenate([o[i] for o in out]); P, N, C, AO, R, DT, W = [cat(i) for i in range(7)]; I = np.concatenate([o[7] + b for o, b in zip(out, base)])
         top = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, top, 1)
         if w.shape[1] < 4: pad = 4 - w.shape[1]; w = np.pad(w, ((0, 0), (0, pad))); top = np.pad(top, ((0, 0), (0, pad)))
         w /= w.sum(1, keepdims=True); wq = np.round(w * 255).astype(int); wq[:, 0] += 255 - wq.sum(1)
         lo, hi = P.min(0), P.max(0); u8 = lambda x: np.clip(np.round(x * 255), 0, 255).astype(np.uint8); enc = np.sqrt(np.clip(C, 0, 1))
-        blobs = [np.pad(np.round((P - lo) / (hi - lo) * 65535).astype('<u2'), ((0, 0), (0, 1))), np.pad(np.round(N * 127).astype(np.int8), ((0, 0), (0, 1))), np.concatenate([u8(enc), u8(AO)[:, None]], 1), np.stack([u8(R), u8(DT), u8(np.concatenate(FUR)), u8(R * 0)], 1), top.astype(np.uint8), wq.astype(np.uint8), I.astype('<u4' if len(P) > 65535 else '<u2').ravel()]
-        head = json.dumps(dict(n=len(P), i=int(I.size), wide=len(P) > 65535, lo=lo.round(5).tolist(), hi=hi.round(5).tolist(), bones=[dict(name=b[0], parent=b[1], at=(b[2] - (s.bones[s.idx(b[1])][2] if b[1] else 0)).round(5).tolist()) for b in s.bones])).encode(); head += b' ' * (-len(head) % 4)
+        blobs = [np.concatenate([np.round((P - lo) / (hi - lo) * 65535).astype('<u2'), np.round(np.clip(np.concatenate(AUX), 0, 1) * 65535).astype('<u2')[:, None]], 1), np.pad(np.round(N * 127).astype(np.int8), ((0, 0), (0, 1))), np.concatenate([u8(enc), u8(AO)[:, None]], 1), np.stack([u8(R), u8(DT), u8(np.concatenate(FUR)), u8(np.concatenate(GLOW))], 1), top.astype(np.uint8), wq.astype(np.uint8), I.astype('<u4' if len(P) > 65535 else '<u2').ravel()]
+        head = json.dumps(dict(n=len(P), i=int(I.size), wide=len(P) > 65535, lo=lo.round(5).tolist(), hi=hi.round(5).tolist(), bones=[dict(name=b[0], parent=b[1], at=(b[2] - (s.bones[s.idx(b[1])][2] if b[1] else 0)).round(5).tolist(), **({'lid': s.lids[b[0]]} if b[0] in s.lids else {})) for b in s.bones])).encode(); head += b' ' * (-len(head) % 4)
         path = os.path.join(os.path.dirname(__file__), '..', 'assets', 'creatures', s.name + '.bin')
         with open(path, 'wb') as o:
             o.write(struct.pack('<I', len(head)) + head)
@@ -134,6 +156,6 @@ class Sculpt:
 
 MAKE = {}
 def creature(f): MAKE[f.__name__] = f; return f
-import creatures  # noqa: registers the definitions
+import creatures, monsters  # noqa: registers the definitions
 if __name__ == '__main__':
     for n in sys.argv[1:] or MAKE: MAKE[n]().bake()
