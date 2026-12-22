@@ -8,7 +8,7 @@ const $ = id => document.getElementById(id), app = $('app'), M = new Motion(), W
 const store = { get pid() { try { return localStorage.cqPid ||= Math.random().toString(36).slice(2) + Date.now().toString(36); } catch { return this.tmp ||= Math.random().toString(36).slice(2); } }, get avatar() { try { return localStorage.cqAvatar; } catch {} }, get little() { try { return localStorage.cqLittle === '1'; } catch { return false; } }, get lefty() { try { return localStorage.cqLefty === '1'; } catch { return false; } }, set lefty(v) { try { localStorage.cqLefty = v ? '1' : '0'; } catch {} }, set little(v) { try { localStorage.cqLittle = v ? '1' : '0'; } catch {} }, set avatar(v) { try { localStorage.cqAvatar = v; } catch {} } };
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const ic = t => el('span', { className: 'ic', textContent: t });
-let drag = { a: 0, w: 0 }, slides = {}, power = 0, net, ui = {}, key = '', fire = false, touch = { x: 0, y: 0, e: 0 }, lastAuto = 0, menu = false;
+let flick = 0, peak = null, drag = { a: 0, w: 0 }, slides = {}, power = 0, net, ui = {}, key = '', fire = false, touch = { x: 0, y: 0, e: 0 }, lastAuto = 0, menu = false;
 const send = m => net?.send(m), act = (a, v) => { if (ui.s !== 'play') M.facing(); sfx('pop'); buzz(20); send({ t: 'do', a, v }); };
 const buzz = p => { try { navigator.vibrate?.(p); } catch {} };
 
@@ -43,12 +43,16 @@ async function askMotion() {
     let a = e.acceleration, now = performance.now(), swing;
     if (a?.x != null) swing = M.accel(a.x, a.y, a.z, now);
     else if ((a = e.accelerationIncludingGravity)?.x != null) swing = M.accel(Math.max(0, Math.abs(Math.hypot(a.x, a.y, a.z) - 9.8)), 0, 0, now);
-    if (ui.s === 'play' && ui.ctl === 'sport') {
+    if (ui.s === 'play') {
       const b = e.acceleration?.x != null ? e.acceleration : a, q = e.rotationRate, dt = Math.min(.1, Math.max(0, (now - (S.last || now)) / 1000)), grav = e.acceleration?.x == null ? 9.8 : 0, r = W.sample(now, a ? Math.abs(Math.hypot(b.x, b.y, b.z) - grav) : 0, q?.alpha != null ? { x: q.alpha, y: q.beta, z: q.gamma } : null, M.dir); S.last = now; if (e.acceleration?.x != null) M.shove(e.acceleration, e.accelerationIncludingGravity?.x != null ? e.accelerationIncludingGravity : null, dt); S.turn(q?.beta, dt);
+      if (ui.ctl !== 'sport') { // adventures: any brisk move counts, and its peak says how hard and which way
+        if (swing) flick = now; if (r) peak = { r, now }; const ok = peak && now - peak.now < 200;
+        if (flick && (ok || now - flick > 260)) { flick = 0; send({ t: 'g', g: 'swing', ...(ok ? tidy(peak.r) : {}) }); peak = null; } return;
+      }
       if (S.on && S.done && !ui.pad?.through && now - S.through > 300) strike();
       if (ui.pad?.mode === 'hold') return; if (W.whip && ui.pad?.mode === 'swing') send({ t: 'g', g: 'start' });
       if (r && ui.pad?.mode !== 'none') { send({ t: 'g', g: 'swing', ...tidy(r) }); buzz(25); }
-    } else if (swing) send({ t: 'g', g: 'swing' });
+    }
   });
 }
 async function keepAwake() { const lock = () => navigator.wakeLock?.request('screen').catch(() => {}); lock(); document.addEventListener('visibilitychange', () => { if (!document.hidden) { lock(); unlock(); } else fire = false; }); }
@@ -60,11 +64,10 @@ function strike() { const F = ui.pad?.full || 100; if (!S.on) return; S.drop(); 
 // A little wobble is only human, so the first few degrees of wrist turn are free.
 const twist = () => { const t = S.roll, a = Math.max(0, Math.abs(t) - 10) / 60; return Math.sign(t) * Math.min(1, a); };
 const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
-let beat = 0;
 function stream() {
-  // Sports follow the hand, so they get every reading. The rest is happy with fewer.
-  const quick = ui.ctl === 'sport'; if (ui.s !== 'play' || !quick && ++beat % 2) return; touch.e = Math.max(0, touch.e - (quick ? .016 : .025)); const L = M.live, aiming = ui.pad?.mode === 'aim', clip = v => Math.max(-1, Math.min(1, v));
-  send({ t: 'i', s: r2(L ? M.steer : touch.x), c: r2(L ? M.climb : touch.y), x: aiming ? r3(clip((L ? M.ax : 0) + touch.x)) : r2(L ? M.ax : touch.x), y: aiming ? r3(clip((L ? M.ay : 0) + touch.y)) : r2(L ? M.ay : touch.y), f: fire ? 1 : 0, e: r2(Math.max(M.energy, touch.e)), u: r2(M.up), ...(ui.ctl === 'sport' ? { v: L ? [...M.dir, ...M.screen].map(r3) : null, h: M.push.map(r2), ...(S.on ? { a: r2(Math.max(S.done ? 0 : S.angle / (ui.pad?.full || 100), drag.a)), w: r2(drag.a > S.angle / 100 ? drag.w : twist()) } : {}) } : {}) });
+  // Every game follows the hand, so the TV gets every reading.
+  if (ui.s !== 'play') return; touch.e = Math.max(0, touch.e - (ui.ctl === 'sport' ? .016 : .0125)); const L = M.live, aiming = ui.pad?.mode === 'aim', clip = v => Math.max(-1, Math.min(1, v));
+  send({ t: 'i', s: r2(L ? M.steer : touch.x), c: r2(L ? M.climb : touch.y), x: aiming ? r3(clip((L ? M.ax : 0) + touch.x)) : r2(L ? M.ax : touch.x), y: aiming ? r3(clip((L ? M.ay : 0) + touch.y)) : r2(L ? M.ay : touch.y), f: fire ? 1 : 0, e: r2(Math.max(M.energy, touch.e)), u: r2(M.up), v: L ? [...M.dir, ...M.screen].map(r3) : null, h: M.push.map(r2), ...(ui.ctl === 'sport' ? { ...(S.on ? { a: r2(Math.max(S.done ? 0 : S.angle / (ui.pad?.full || 100), drag.a)), w: r2(drag.a > S.angle / 100 ? drag.w : twist()) } : {}) } : {}) });
   const pow = $('pow'); if (pow) { power = ui.pad?.mode === 'hold' ? (S.on ? Math.max(S.angle / (ui.pad.full || 100), drag.a) : power * .9) : Math.max(W.speed, power - .012); pow.style.transform = `scaleX(${Math.min(1, power)})`; }
   const dot = $('dot'); if (dot) dot.style.transform = `translateX(${(L ? M.steer : touch.x) * 28}vw)`;
   if (fire && ui.auto && !ui.prompt && performance.now() - lastAuto > (ui.auto === 'pew' ? 170 : 320)) { lastAuto = performance.now(); sfx(ui.auto); buzz(12); }

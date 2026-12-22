@@ -1,11 +1,11 @@
-import { THREE, V, Mission, geo, part, limb, build, group, glow, bolt, aimAt, rayPoint, worldPos, clamp, damp, lerp, rand, pick, hud } from './kit.js';
+import { THREE, V, Mission, emoji, geo, part, limb, build, group, glow, bolt, aimAt, rayPoint, worldPos, clamp, damp, lerp, rand, pick, hud } from './kit.js';
 import { saucer, shipParts } from './models.js';
 import { DEX, foe } from './monsters.js';
 import { has } from './creature.js';
 import { deepSpace, earth, giant, asteroidMesh } from './cosmos.js';
 import { hullMat, hot, glass, plasma, wind } from './assets.js';
 
-const SUN = V(-60, 38, -46), { rbox, lathe } = shipParts, S = (g, c, p, r, s) => part(g, c, p, r, s, true);
+const RED = new THREE.Color('#ff2a1a'), BLUE = new THREE.Color('#bfe4ff'), SUN = V(-60, 38, -46), { rbox, lathe } = shipParts, S = (g, c, p, r, s) => part(g, c, p, r, s, true);
 
 const RX = 13, RY = 7; // how far the ship can roam
 export class Space extends Mission {
@@ -28,12 +28,17 @@ export class Space extends Mission {
   #cockpit() {
     const c = this.cockpit = group(this.camera), h = '#4c525c', d = '#1c1f25', W = '#c9ccd1';
     const parts = [S(rbox(7.6, 1.3, 1.7, .22), h, [0, -2.4, -2.7], [.5, 0, 0]), S(rbox(7.1, .16, 1.2, .07), d, [0, -1.75, -2.85], [.5, 0, 0]), S(rbox(1.5, .2, 3.4, .09), W, [0, -2.0, -5.3], [-.1, 0, 0]), S(rbox(.2, .12, 3.5, .05), '#b5311f', [0, -1.86, -5.3], [-.1, 0, 0])];
-    for (const s of [-1, 1]) parts.push(S(rbox(.24, 4.7, .3, .1), h, [s * 2.82, .3, -2.85], [-.1, 0, s * .215]), S(rbox(.26, 3.6, .34, .1), h, [s * 4.25, -.5, -2.25], [.15, 0, s * -.47]), S(rbox(2.5, .22, .3, .1), h, [s * 1.15, 2.62, -3.15], [0, 0, s * -.1]), S(rbox(.9, .62, 2.8, .2), W, [s * 3.8, -2.2, -3.9]), S(geo.cyl(.13, .17, 2.4, 24), d, [s * 3.6, -1.98, -5.3], [Math.PI / 2 - .04, 0, 0]), S(geo.cyl(.2, .2, .55, 24), h, [s * 3.6, -1.95, -6.1], [Math.PI / 2 - .04, 0, 0]), ...[-.5, 0, .5].map(k => S(geo.torus(.19, .03, 8, 24), h, [s * 3.6, -1.97, -5.1 + k])));
-    c.add(build(parts, { shadow: false, mat: hullMat({ scale: .8, metal: .55, rough: .5 }) }));
+    for (const s of [-1, 1]) parts.push(S(rbox(.24, 4.7, .3, .1), h, [s * 2.82, .3, -2.85], [-.1, 0, s * .215]), S(rbox(.26, 3.6, .34, .1), h, [s * 4.25, -.5, -2.25], [.15, 0, s * -.47]), S(rbox(2.5, .22, .3, .1), h, [s * 1.15, 2.62, -3.15], [0, 0, s * -.1]), S(rbox(.9, .62, 2.8, .2), W, [s * 3.8, -2.2, -3.9]),);
+    const hull = hullMat({ scale: .8, metal: .55, rough: .5 }); c.add(build(parts, { shadow: false, mat: hull }));
+    // Guns that turn to wherever their gunner points, and flight sticks that move with the pilot.
+    this.turrets = [-1, 1].map(s => { const g = group(c, [s * 3.3, -1.72, -4.3], build([S(geo.sphere(.34, 32, 20), h), S(geo.cyl(.13, .17, 2.4, 24), d, [0, 0, -1.2], [Math.PI / 2, 0, 0]), S(geo.cyl(.2, .2, .55, 24), h, [0, 0, -2.1], [Math.PI / 2, 0, 0]), ...[.6, 1.1, 1.6].map(k => S(geo.torus(.19, .03, 8, 24), h, [0, 0, -k]))], { shadow: false, mat: hull })); g.rotation.order = 'YXZ'; const flash = glow('#ffffff', 2.2); flash.position.z = -2.5; flash.material.opacity = 0; g.add(flash); g.userData = { flash, yaw: 0, pitch: 0 }; return g; });
+    this.sticks = [-1, 1].map(s => { const g = group(c, [s * .98, -1.62, -2.85], build([S(geo.cyl(.035, .05, .46, 16), h, [0, .23, 0]), S(rbox(.13, .26, .13, .05), d, [0, .5, 0]), S(geo.sphere(.05, 16, 12), '#e03a2a', [0, .65, 0])], { shadow: false, mat: hull })); return g; });
     this.screens = [-1.95, 0, 1.95].map((x, i) => { const q = document.createElement('canvas'); q.width = 256; q.height = 128; const t = new THREE.CanvasTexture(q); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(1.45, .56), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(.95, .95, .95), fog: false })); m.position.set(x, -1.49, -3.08); m.rotation.x = -.95; c.add(m); return { x: q.getContext('2d'), t, i }; });
     this.lights = Array.from({ length: 14 }, (_, i) => { const m = new THREE.Mesh(geo.box(.09, .03, .05), hot(pick(['#4dffb0', '#ffb84d', '#ff4d5f', '#59b8ff']), 2.5)); m.position.set((i % 7 - 3) * .14 + (i > 6 ? 2.95 : -2.95), -1.5, -3.08); m.rotation.x = .5; c.add(m); return m; });
-    for (const x of [-2.2, 2.2]) { const l = new THREE.PointLight('#bfe4ff', 5, 6); l.position.set(x, -.6, -1.9); c.add(l); }
-    this.guns = [V(-3.6, -1.95, -6.6), V(3.6, -1.95, -6.6)]; this.muzzle = this.guns.map(p => { const g = glow('#ffffff', 2.2); g.position.copy(p); g.material.opacity = 0; c.add(g); return g; });
+    for (const x of [-2.2, 2.2]) { const l = new THREE.PointLight('#bfe4ff', 5, 6); l.position.set(x, -.6, -1.9); c.add(l); (this.cabin ||= []).push(l); }
+    // Cracks in the windscreen, painted on as they happen.
+    const q = document.createElement('canvas'); q.width = 1024; q.height = 576; this.glassX = q.getContext('2d'); this.glassT = new THREE.CanvasTexture(q); this.glassT.colorSpace = THREE.SRGBColorSpace; this.cracks = []; this.pane = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 3.43), new THREE.MeshBasicMaterial({ map: this.glassT, transparent: true, depthWrite: false, fog: false })); this.pane.position.z = -2.52; this.pane.renderOrder = 4; this.pane.visible = false; c.add(this.pane);
+    this.muzzle = this.turrets.map(g => g.userData.flash);
     this.dome = new THREE.Mesh(geo.sphere(5, 24, 16), new THREE.MeshBasicMaterial({ color: '#3aa8ff', transparent: true, opacity: 0, side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending })); c.add(this.dome);
   }
   #screens() {
@@ -49,14 +54,18 @@ export class Space extends Mission {
   get gunners() { return this.players.filter(p => p.role === 'gunner'); }
   ui(p) {
     const solo = !this.gunners.length;
-    if (p.role === 'pilot') return { ctl: solo ? 'solo' : 'steer', title: 'PILOT', hint: solo ? 'Tilt to fly · Hold to fire' : 'Tilt to fly the ship', btn: solo ? 'FIRE' : 'BOOST', icon: solo ? '💥' : '🚀', auto: solo ? 'pew' : '' };
+    if (p.role === 'pilot') return { ctl: solo ? 'solo' : 'steer', title: 'PILOT', hint: solo ? 'Tilt to fly · Hold to fire · Flick to roll' : 'Tilt to fly · Flick to barrel roll', btn: solo ? 'FIRE' : 'BOOST', icon: solo ? '💥' : '🚀', auto: solo ? 'pew' : '' };
     return { ctl: 'aim', title: 'GUNNER', hint: 'Point at the TV · Hold to fire', btn: 'FIRE', icon: '💥', auto: 'pew' };
   }
+  /** A flick of the pilot's phone spins the whole ship. Rocks bounce off while it turns. */
+  gesture(p, m) { super.gesture(p, m); if (m?.g === 'swing' && !this.prompt && this.pilots.includes(p)) this.roll(Math.abs(p.steer) > .15 ? Math.sign(p.steer) : Math.sign(m.d || pick([-1, 1]))); }
+  action(p, a) { if (a === 'move' && this.pilots.includes(p)) this.roll(Math.sign(p.steer) || 1); }
+  roll(dir) { if (this.rollK > 0 || this.t < (this.rollAt || 0) || this.want < 15 || this.warp) return; this.rollK = 1; this.rollDir = dir; this.rollAt = this.t + 2.4; this.vel.x += dir * 15; this.ctx.sfx('whoosh'); this.ctx.sfx('swishbig'); if (!this.rolled) { this.rolled = true; hud.callout('BARREL ROLL!', 'Rocks bounce right off!', 1.4); } }
   add(kind, obj, o) { obj.position.copy(o.at); this.scene.add(obj); const t = { kind, obj, hp: 1, r: 1, v: V(), spin: V(), ...o }; this.objs.push(t); return t; }
   reach(k = 1) { return V(clamp(this.pos.x + rand(-14, 14) * k, -RX, RX), clamp(this.pos.y + rand(-8, 8) * k, -RY, RY), 0); }
   asteroid(big = 1) {
     const r = rand(1.1, 2.6) * big;
-    const at = this.reach(1.6); at.z = -190; at.x += rand(-10, 10);
+    const at = this.reach(1.6), aimed = this.mode === 'storm' && Math.random() < (this.ctx.gentle ? .22 : .4); at.z = -190; at.x += rand(-10, 10); if (aimed) { at.x = this.pos.x + rand(-1.5, 1.5); at.y = this.pos.y + rand(-1, 1); }
     this.add('rock', asteroidMesh(r), { at, r, hp: r > 2.2 ? 3 : 2, spin: V(rand(-1, 1), rand(-1, 1), 0) });
   }
   gate(x, y, z = -200) {
@@ -86,20 +95,22 @@ export class Space extends Mission {
     yield () => { hud.goal('🛸', 'Blast the Grumblebots!', this.kills / need); return this.kills >= need || this.t - t0 > 75; };
     this.mode = 'idle'; for (const o of this.objs) if (o.kind === 'drone' && !o.dead) this.kill(o); yield 2;
 
-    hud.callout('ASTEROID STORM', 'Lean left! Lean right!'); say('Asteroid storm! Everybody lean! Dodge the rocks!'); this.mode = 'storm'; this.want = 85;
+    hud.callout('ASTEROID STORM', 'Lean to dodge! Flick to barrel roll!'); say('Asteroid storm! Lean to dodge the rocks! Pilot, flick your phone to do a barrel roll!'); this.mode = 'storm'; this.want = 85;
     for (let i = 0; i < 40; i++) { hud.goal('☄️', 'Dodge and blast!', i / 40); yield .5; }
     this.mode = 'idle'; yield 2.5;
 
-    this.want = 30; this.#boss(); hud.callout('CAPTAIN GRUMBLE', 'Blast the glowing red cannons!', 3.5); say('It is Captain Grumble! Blast the glowing red cannons!'); sfx('bigroar');
+    // One rock far too big to dodge.
+    this.want = 34; sfx('rumble'); sfx('alarm'); hud.callout('GIANT ASTEROID!', 'Everybody shoot! Break it up!', 3); say('Whoa! That one is huge! Everybody shoot!'); const hp = (this.ctx.gentle ? 15 : 26) * Math.max(1, this.gunners.length), giantR = this.add('rock', asteroidMesh(10), { at: V(this.pos.x * .4, 1, -330), r: 10, hp, huge: true, spin: V(.12, .2, 0) });
+    yield () => { hud.goal('☄️', 'Break the giant asteroid!', 1 - Math.max(0, giantR.hp) / hp, '#ffb52e'); return giantR.dead; }; this.slowmo(1.1, .4); if (giantR.beaten) { hud.callout('SMASHED IT!', '+5 ⭐', 1.8); say('You smashed it to bits!'); for (const p of this.players) this.star(p, 5); } yield 2;
+
+    this.want = 30; this.#boss(); hud.callout('CAPTAIN GRUMBLE', 'Blast the glowing red cannons!', 3.5); say('It is Captain Grumble! Blast the red cannons, and watch out for his laser!'); sfx('bigroar');
     const guns = this.objs.filter(o => o.kind === 'cannon'), total = guns.reduce((a, g) => a + g.hp, 0), t2 = this.t;
     yield () => { hud.goal('👾', 'Destroy the red cannons!', 1 - guns.reduce((a, g) => a + Math.max(0, g.hp), 0) / total, '#ff5f5f'); if (this.t - t2 > 80) guns.forEach(g => this.kill(g)); return guns.every(g => g.dead); };
-    this.bossHurt = true; for (const o of this.objs) if (o.kind === 'orb') this.kill(o); yield 1;
+    this.bossHurt = true; this.#endBeam(); for (const o of this.objs) if (o.kind === 'orb') this.kill(o); yield 1;
     say('His shields are down! Shake to charge the mega torpedo!'); yield* this.shakeUntilFull('SHAKE to charge the MEGA TORPEDO!', '🔋', 3);
-    say('Now throw it! Swing your phones!'); this.ask('swing', 'SWING to launch it!', '🚀'); const t1 = this.t;
-    yield () => this.did.size >= Math.max(1, this.players.length) || (this.did.size && this.t - t1 > 1.5) || this.t - t1 > 9;
-    this.prompt = null; sfx('whoosh'); const torp = glow('#7dffea', 9);
-    let hit = false; this.shots.fire(torp, worldPos(this.cockpit).add(V(0, -3, -8)), () => worldPos(this.boss), { time: 1.3, trail: p => this.fx.burst(p, ['#7dffea', '#ffffff'], 4, { speed: 3, size: .35, life: .6 }), done: () => hit = true });
-    yield () => hit; for (let i = 0; i < 9; i++) { this.fx.explode(worldPos(this.boss).add(V(rand(-12, 12), rand(-5, 5), 5)), rand(4, 7.5)); if (i % 3 === 0) { sfx('bigboom'); this.jolt(.7); hud.flash('#fff', .6); } if (i === 6) this.scene.remove(this.boss); yield .22; }
+    say('Now throw it! Swing your phones!');
+    yield* this.hurl('SWING to throw your torpedo!', '🚀', { make: p => { const o = new THREE.Mesh(geo.sphere(.42, 32, 20), hot(p.color, 3)); o.add(glow('#7dffea', 3)); return o; }, at: (p, i, n) => { const h = p.hand; return this.camera.localToWorld(V((i - (n - 1) / 2) * 2.3 + h.x * 1.8, -.75 + h.y * 1.3, -5.6 - h.z)); }, to: () => worldPos(this.boss), time: 1.3, arc: 7, curve: 14, spin: 6, trail: p => this.fx.burst(p, ['#7dffea', '#ffffff'], 4, { speed: 3, size: .35, life: .6 }), land: (p, o, first, k) => { this.fx.explode(o.position, 3 + k * 3); sfx('boom'); this.star(p, 2, o.position); } });
+    this.slowmo(1.6, .4); hud.flash('#fff', .6); for (let i = 0; i < 9; i++) { this.fx.explode(worldPos(this.boss).add(V(rand(-12, 12), rand(-5, 5), 5)), rand(4, 7.5)); if (i % 3 === 0) { sfx('bigboom'); this.jolt(.7); hud.flash('#fff', .6); } if (i === 6) this.scene.remove(this.boss); yield .22; }
     for (const p of this.players) this.star(p, 10); hud.callout('YOU DID IT!', 'Captain Grumble flew away crying!'); say('Ka boom! You did it! Captain Grumble is running home to his mommy!'); yield 4.5;
 
     hud.goal('🌍', 'Heading home, heroes!'); hud.callout('HYPERSPACE!', '', 2); say('Hold on tight! Hyperspace!'); this.warp = 1; this.want = 120; this.jolt(.8); sfx('power'); yield 3.5;
@@ -119,38 +130,75 @@ export class Space extends Mission {
   kill(o, p) {
     if (o.dead) return; o.dead = true; const at = worldPos(o.obj);
     if (o.kind === 'orb') this.fx.burst(at, ['#9dff5a', '#e8ffc0'], 14, { speed: 9, size: .5, life: .5 });
-    else if (o.kind === 'rock') { this.fx.explode(at, o.r * .8, { drift: [0, 0, 14], smoke: false }); this.fx.burst(at, ['#6d655c', '#8a8075', '#544d46'], 7, { kind: 'smoke', speed: 5, size: o.r * 2, life: 1.3, drift: [0, 0, 16], alpha: .6 }); for (let i = 0; i < 6; i++) { const c = asteroidMesh(rand(.2, .5) * o.r); this.scene.add(c); (this.chips ||= []).push({ c, v: V(rand(-1, 1), rand(-1, 1), rand(-.4, 1)).normalize().multiplyScalar(rand(6, 18)), t: 1.6 }); c.position.copy(at); } }
+    else if (o.kind === 'rock') { if (o.huge) { this.jolt(1); this.ctx.sfx('bigboom'); hud.flash('#fff', .5); for (let i = 0; i < 6; i++) this.fx.explode(at.clone().add(V(rand(-8, 8), rand(-6, 6), rand(-3, 6))), rand(3, 5), { drift: [0, 0, 14] }); } this.fx.explode(at, o.r * .8, { drift: [0, 0, 14], smoke: false }); this.fx.burst(at, ['#6d655c', '#8a8075', '#544d46'], 7, { kind: 'smoke', speed: 5, size: o.r * 2, life: 1.3, drift: [0, 0, 16], alpha: .6 }); for (let i = 0; i < 6; i++) { const c = asteroidMesh(rand(.2, .5) * o.r); this.scene.add(c); (this.chips ||= []).push({ c, v: V(rand(-1, 1), rand(-1, 1), rand(-.4, 1)).normalize().multiplyScalar(rand(6, 18)), t: 1.6 }); c.position.copy(at); } }
     else this.fx.explode(at, o.kind === 'cannon' ? 3.4 : 3, { drift: [0, 0, 6] });
     this.ctx.sfx(o.kind === 'orb' ? 'pop' : 'boom'); this.jolt(o.kind === 'cannon' ? .6 : .12);
     if (o.kind === 'drone') this.kills++; if (p && o.kind !== 'orb') { this.star(p, o.kind === 'cannon' ? 5 : 1, at); this.ctx.fx(p, 'hit'); }
     if (o.fixed) o.obj.visible = false; else this.scene.remove(o.obj);
   }
-  hurt() {
-    this.shield--; this.dome.material.opacity = .14; this.jolt(.75); hud.flash('#ff4d4d', .35); this.ctx.sfx('thud'); for (const p of this.players) this.ctx.fx(p, 'bump');
-    if (this.shield <= 0) { this.shield = 10; hud.callout('SHIELDS RECHARGED', 'Good thing we had spares!', 2); this.ctx.say('Phew! Emergency shields are on!'); this.ctx.sfx('shield'); }
+  /** Something hit the ship: n is how hard, at is where it came from. The windscreen cracks, sparks fly, and the ship lurches away. */
+  hurt(n = 1, at) {
+    if (this.help || this.t < (this.safe || 0)) return; this.safe = this.t + (this.ctx.gentle ? 2 : 1); const dx = at ? clamp((at.x - this.pos.x) / 3, -1, 1) : rand(-1, 1), dy = at ? clamp((at.y - this.pos.y) / 3, -1, 1) : rand(-1, 1);
+    this.shield = Math.max(0, this.shield - n); this.dome.material.opacity = .14; this.jolt(.6 + n * .25); this.lurch = -(Math.sign(dx) || 1) * (.05 + n * .05); this.vel.x -= dx * 9; this.vel.y -= dy * 6; hud.flash('#ff4d4d', .3 + n * .1); this.ctx.sfx('thud'); this.ctx.sfx('crack'); for (const p of this.players) this.ctx.fx(p, 'bump');
+    this.#crack(.5 + dx * .28 + rand(-.17, .17), .42 - dy * .2 + rand(-.17, .17), .7 + n * .35); this.#sparks(14 * n); this.redAt = this.t + .9;
+    if (this.shield > 0 && this.shield <= 3 && !this.warned) { this.warned = true; this.ctx.sfx('alarm'); hud.callout('SHIELDS LOW!', 'Watch out!', 1.4); this.ctx.say('Shields are low! Be careful!'); }
+    if (this.shield <= 0) { this.ctx.sfx('alarm'); this.ctx.say('We are hit! Shake your phones to fix the ship!'); const mended = () => { this.shield = 10; this.warned = false; this.cracks = []; this.#paint(); hud.callout('ALL FIXED!', 'Shields are back to full!', 1.8); this.ctx.say('All fixed! Great work, crew!'); this.ctx.sfx('shield'); this.dome.material.opacity = .3; }; this.rescue('SHAKE to fix the ship!', '🔧', mended); }
+  }
+  #sparks(n) { const at = this.cockpit.localToWorld(V(rand(-2.4, 2.4), -1.35, -3)); this.fx.burst(at, ['#ffe6a0', '#ffb14a', '#ffffff'], n, { speed: 3.4, size: .035, life: .7, up: 1.6, gravity: 7 }); this.fx.burst(at, ['#3a3633', '#55504c'], 2, { kind: 'smoke', speed: .5, size: .5, life: 1.3, up: .9, alpha: .4 }); }
+  #crack(u, v, k) {
+    const x = u * 1024, y = v * 576, n = 7 + (k * 4 | 0), arms = Array.from({ length: n }, (_, i) => { let a = i / n * 6.283 + rand(-.25, .25), r = 0; const L = rand(70, 150) * k, pts = [[x, y]]; while (r < L) { r += rand(12, 26); a += rand(-.16, .16); pts.push([x + Math.cos(a) * r, y + Math.sin(a) * r]); } return pts; }); this.cracks.push(arms); if (this.cracks.length > 7) this.cracks.shift(); this.#paint();
+  }
+  #paint() {
+    const c = this.glassX; c.clearRect(0, 0, 1024, 576); c.lineCap = 'round';
+    for (const arms of this.cracks) { const [x, y] = arms[0][0], g = c.createRadialGradient(x, y, 0, x, y, 40); g.addColorStop(0, 'rgba(235,245,255,.75)'); g.addColorStop(1, 'rgba(235,245,255,0)'); c.fillStyle = g; c.fillRect(x - 40, y - 40, 80, 80);
+      for (const [w, col, o] of [[4, 'rgba(10,16,30,.45)', 2], [1.8, 'rgba(238,247,255,.9)', 0]]) { c.lineWidth = w; c.strokeStyle = col; for (const p of arms) { c.beginPath(); p.forEach(([a, b], i) => c[i ? 'lineTo' : 'moveTo'](a + o, b + o)); c.stroke(); } for (const f of [2, 4]) { c.beginPath(); arms.forEach((p, i) => { const q = p[Math.min(f, p.length - 1)], z = arms[(i + 1) % arms.length], e = z[Math.min(f, z.length - 1)]; if ((i * 7 + f) % 3) { c.moveTo(q[0] + o, q[1] + o); c.lineTo(e[0] + o, e[1] + o); } }); c.stroke(); } } }
+    this.glassT.needsUpdate = true; this.pane.visible = this.cracks.length > 0;
+  }
+  /** Captain Grumble's laser: a thin red line shows where it will go, then it fires. */
+  #laser(dt) {
+    const B = this.beam; if (!B) { if (this.boss?.parent && !this.bossHurt && !this.help && this.boss.position.z > -52 && (this.beamT = (this.beamT ?? 1.5) - dt) < 0) { const at = V(this.pos.x, this.pos.y, 0), m = new THREE.Mesh(this.beamG ||= geo.cyl(1, 1, 1, 24).rotateX(Math.PI / 2).translate(0, 0, .5), hot('#ff2a1a', 4)); m.material.transparent = true; m.material.depthWrite = false; m.material.blending = THREE.AdditiveBlending; const ring = new THREE.Mesh(new THREE.RingGeometry(2.4, 2.75, 48), hot('#ff2a1a', 2)), end = group(this.scene, [0, 0, 0], glow('#ff3a2a', 7)); this.scene.add(m, ring); this.beam = { m, ring, end, at, t: 0, warn: this.ctx.gentle ? 1.9 : 1.15, side: at.x > 0 ? -1 : 1 }; const L = this.beam.side < 0; hud.callout(L ? '⬅️ LASER!' : 'LASER! ➡️', L ? 'Dodge left!' : 'Dodge right!', 1.5); this.ctx.say(L ? 'Laser! Dodge left!' : 'Laser! Dodge right!'); } return; }
+    B.t += dt; const from = worldPos(this.boss).add(V(0, -1.2, 7)), fire = B.t > B.warn, k = 9 / -from.z, to = fire ? B.at.clone().sub(from).multiplyScalar(1.15).add(from) : V().lerpVectors(B.at, from, k), d = to.clone().sub(from), w = fire ? 1.1 + Math.sin(this.t * 60) * .12 : .05 + .05 * (Math.sin(this.t * 26) > 0); B.m.position.copy(from); B.m.lookAt(to); B.m.scale.set(w, w, d.length()); B.m.material.opacity = fire ? 1 : .7; B.end.position.copy(from); B.end.children[0].scale.setScalar(fire ? 12 : 3 + B.t * 3); B.ring.position.lerpVectors(B.at, from, k); B.ring.scale.setScalar(1 - k * .3); B.ring.visible = !fire;
+    if (!fire && (B.beep = (B.beep || 0) - dt) < 0) { B.beep = Math.max(.09, .36 - B.t * .16); this.ctx.sfx('lock'); }
+    if (fire && !B.shot) { B.shot = true; this.ctx.sfx('laser'); this.jolt(.35); }
+    if (fire && !B.done) { const off = Math.hypot(this.pos.x - B.at.x, (this.pos.y - B.at.y) * .8), out = this.rollK > 0; if (off < 3 && !out) { B.done = true; this.fx.burst(this.pos.clone().add(V(0, 0, -7)), ['#ff6a4a', '#ffd27a'], 40, { speed: 12, size: .3 }); this.hurt(2, B.at); } else if (B.t > B.warn + .5) { B.done = true; hud.callout('DODGED IT!', '+3 ⭐', 1); this.ctx.sfx('ring'); for (const p of this.pilots.length ? this.pilots : this.players) this.star(p, 3); } }
+    if (B.t > B.warn + .85) { this.beamed = true; this.#endBeam(); }
+  }
+  #endBeam() { const B = this.beam; if (!B) return; this.scene.remove(B.m, B.ring, B.end); this.beam = null; this.beamT = this.ctx.gentle ? 5.5 : 3.4; }
+  /** Red lights, sparks and smoke when the ship is in trouble. */
+  #alarm(dt) {
+    const low = this.help ? 1 : clamp((4 - this.shield) / 4), red = Math.max(this.t < (this.redAt || 0) ? .8 : 0, low * (.5 + .5 * Math.sin(this.t * 6))); for (const l of this.cabin) { l.color.copy(BLUE).lerp(RED, red); l.intensity = 5 + red * 13; } hud.danger(red * .55); if (low && Math.random() < dt * (1 + low * 3)) this.#sparks(8); if (low && (this.siren = (this.siren ?? 4) - dt) < 0) { this.siren = 6; this.ctx.sfx('alarm'); }
+    this.lurch = damp(this.lurch || 0, 0, 5, dt);
+    // Something is on its way to the windscreen: say which way is clear.
+    if (this.pilots.length && !this.beam && this.t > (this.dodgeAt || 0)) { const o = this.objs.find(o => o.kind === 'rock' && !o.huge && !o.dead && o.obj.position.z > -this.speed * 1.15 && o.obj.position.z < -12 && Math.hypot(o.obj.position.x - this.pos.x, o.obj.position.y - this.pos.y) < o.r + 1.4); if (o) { this.dodgeAt = this.t + 3.2; const L = this.pos.x < -RX * .6 ? false : this.pos.x > RX * .6 ? true : o.obj.position.x > this.pos.x; hud.callout(L ? '⬅️ DODGE!' : 'DODGE! ➡️', '', .8); this.ctx.sfx('lock'); } }
   }
   shoot(p, target) {
-    const side = this.guns[(p.gun = (p.gun || 0) + 1) % 2], from = this.camera.localToWorld(side.clone());
+    const G = this.gunners, n = G.length > 1 ? G.indexOf(p) % 2 : (p.gun = (p.gun || 0) + 1) % 2, side = this.turrets[n], from = side.localToWorld(V(0, 0, -2.5));
     const far = target ? null : rayPoint(this.camera, p.ax, p.ay, 140);
     this.shots.fire(bolt(p.color), from, target ? () => target.dead ? target.last || worldPos(target.obj) : (target.last = worldPos(target.obj)) : far, { time: target ? .14 : .4, aim: true, done: at => {
-      if (!target || target.dead) return; target.hp--; this.fx.burst(at, [p.color, '#fff'], 7, { speed: 8, size: .22, life: .35 }); if (target.hp <= 0) this.kill(target, p); else this.ctx.sfx('hit');
+      if (!target || target.dead) return; target.hp--; if (target.kind === 'cannon' && target.hp < 1 && !this.beamed && this.objs.filter(o => o.kind === 'cannon' && !o.dead).length === 1) target.hp = 1; this.fx.burst(at, [p.color, '#fff'], 7, { speed: 8, size: .22, life: .35 }); if (target.hp <= 0) { target.beaten = true; this.kill(target, p); } else this.ctx.sfx('hit');
     } });
-    this.muzzle[p.gun % 2].material.opacity = 1; this.muzzle[p.gun % 2].material.color.set(p.color); this.ctx.sfx('pew');
+    this.muzzle[n].material.opacity = 1; this.muzzle[n].material.color.set(p.color); this.ctx.sfx('pew');
+  }
+  /** The guns and the sticks do what the phones do. */
+  #crew(dt, pilots, gunners) {
+    const cs = this.cockpit.scale, th = Math.tan(this.camera.fov * Math.PI / 360), who = gunners.length ? gunners : pilots;
+    this.turrets.forEach((g, i) => { const p = who.length > 1 ? who[i] : who[0], u = g.userData; let yaw = 0, pitch = 0; if (p) { const x = p.ax * th * this.camera.aspect * 22 / cs.x - g.position.x, y = p.ay * th * 22 / cs.y - g.position.y; yaw = Math.atan2(-x, 22 + g.position.z); pitch = Math.atan2(y, 22); } u.yaw = damp(u.yaw, yaw, 20, dt); u.pitch = damp(u.pitch, pitch, 20, dt); g.rotation.set(u.pitch, u.yaw, 0); g.position.z = -4.3 + u.flash.material.opacity * .28; });
+    this.sticks.forEach((g, i) => { const p = pilots[i] || pilots[0], key = p ? p.avatar + p.color : ''; g.rotation.set(p ? p.climb * .5 : this.vel.y * .04, 0, -(p ? p.steer * .6 : this.vel.x * .04)); if (g.userData.k !== key) { g.userData.k = key; if (g.userData.e) g.remove(g.userData.e); if (p) { const e = g.userData.e = emoji(p.avatar, .34, p.color); e.position.y = .8; g.add(e); } } });
   }
   update(dt) {
     wind.value += dt; const pilots = this.pilots, gunners = this.gunners, gates = this.objs.filter(o => o.kind === 'gate' && !o.dead);
     let sx = 0, sy = 0;
     if (pilots.length) { for (const p of pilots) { sx += p.steer; sy += p.climb; } sx /= pilots.length; sy /= pilots.length; }
-    else { const g = gates[0]; const tx = g ? g.at.x : Math.sin(this.t * .6) * 8, ty = g ? g.at.y : Math.cos(this.t * .45) * 4; sx = clamp((tx - this.pos.x) / 5, -1, 1); sy = clamp((ty - this.pos.y) / 4, -1, 1); }
+    else { const g = gates[0]; const tx = g ? g.at.x : Math.sin(this.t * .6) * 8, ty = g ? g.at.y : Math.cos(this.t * .45) * 4; sx = clamp((tx - this.pos.x) / 5, -1, 1); sy = clamp((ty - this.pos.y) / 4, -1, 1); if (this.beam) sx = this.beam.side; }
     const near = gates.find(g => g.obj.position.z > -70), pull = this.ctx.gentle ? .55 : .3; // a gentle nudge toward gates for little pilots
     if (near && pilots.length) { sx += clamp((near.at.x - this.pos.x) / 14 * (pull / .3), -pull, pull); sy += clamp((near.at.y - this.pos.y) / 10 * (pull / .3), -pull, pull); }
     this.vel.x = damp(this.vel.x, sx * 17, 4.5, dt); this.vel.y = damp(this.vel.y, sy * 11, 4.5, dt);
     this.pos.x = clamp(this.pos.x + this.vel.x * dt, -RX, RX); this.pos.y = clamp(this.pos.y + this.vel.y * dt, -RY, RY);
     const boost = pilots.some(p => p.fire) && gunners.length && this.mode !== 'idle' ? 1.55 : 1; this.speed = damp(this.speed, this.want * boost, 1.6, dt);
-    const cam = this.camera; cam.position.copy(this.pos); cam.position.y += Math.sin(this.t * 1.3) * .12; cam.rotation.set(this.vel.y * .012, -this.vel.x * .008, -this.vel.x * .024);
+    const cam = this.camera; cam.position.copy(this.pos); cam.position.y += Math.sin(this.t * 1.3) * .12; this.rollK = Math.max(0, (this.rollK || 0) - dt / .95); const rk = 1 - this.rollK, spin = this.rollK ? rk * rk * (3 - 2 * rk) * Math.PI * 2 * this.rollDir : 0; cam.rotation.set(this.vel.y * .012, -this.vel.x * .008, -this.vel.x * .024 - spin + (this.lurch || 0));
     cam.fov = damp(cam.fov, this.warp ? 105 : 68 + (boost > 1 ? 10 : 0), 3, dt); cam.updateProjectionMatrix(); this.shakeCam(.5); if (this.warp) this.shake = Math.max(this.shake, .3);
     this.cockpit.scale.setScalar(Math.tan(cam.fov * Math.PI / 360) / Math.tan(34 * Math.PI / 180)); this.cockpit.scale.z = 1;
-    this.cockpit.scale.x *= cam.aspect / 1.778;
+    this.cockpit.scale.x *= cam.aspect / 1.778; this.#crew(dt, pilots, gunners); this.#alarm(dt); this.#laser(dt);
     if (Math.random() < dt * 6) pick(this.lights).visible ^= 1; this.dome.material.opacity = Math.max(0, this.dome.material.opacity - dt * .2); cam.updateMatrixWorld();
 
     const a = this.starLines.geometry.attributes.position, sp = 8 + this.speed * (this.warp ? 6 : 1), len = .4 + sp * (this.warp ? .11 : .025);
@@ -171,17 +219,19 @@ export class Space extends Mission {
       if (o.dead) continue; const m = o.obj;
       if (o.kind === 'drone') {
         m.position.lerp(V(o.hold.x + this.pos.x * .5 + Math.sin(this.t * 1.2 + o.ph) * 5, o.hold.y + this.pos.y * .5 + Math.cos(this.t * 1.7 + o.ph) * 2, o.hold.z), 1 - Math.exp(-1.6 * dt)); m.rotation.y += dt * .3 * Math.sin(this.t + o.ph); m.rotation.z = Math.sin(this.t * 2 + o.ph) * .25;
-      } else if (!o.fixed) { m.position.addScaledVector(o.v, dt); if (o.kind !== 'orb') m.position.z += this.speed * dt; m.rotation.x += o.spin.x * dt; m.rotation.y += o.spin.y * dt; m.rotation.z += o.spin.z * dt; }
+      } else if (!o.fixed) { m.position.addScaledVector(o.v, dt); if (o.kind !== 'orb') m.position.z += this.speed * dt * (o.huge ? 1.05 : 1); m.rotation.x += o.spin.x * dt; m.rotation.y += o.spin.y * dt; m.rotation.z += o.spin.z * dt; }
       if ((o.kind === 'drone' || o.kind === 'cannon') && !this.bossHurt && (o.next -= dt) < 0 && this.objs.filter(q => q.kind === 'orb' && !q.dead).length < 4) {
         o.next = rand(5, 9); const from = worldPos(m), orb = group(null, [0, 0, 0], new THREE.Mesh(this.orbGeo ||= geo.sphere(.42, 32, 24), this.orbHot ||= plasma('#1f8a10', '#b8ff6a')), glow('#6dff2d', 2.2)); orb.children[1].material.opacity = .3;
         this.add('orb', orb, { at: from, r: .8, v: V(this.pos.x, this.pos.y, 0).sub(from).normalize().multiplyScalar(19) });
       }
-      if (!o.fixed && m.position.z > -.5 && o.kind !== 'drone') {
+      if (!o.fixed && m.position.z > (o.huge ? -16 : -.5) && o.kind !== 'drone') {
         const d = Math.hypot(m.position.x - this.pos.x, m.position.y - this.pos.y);
         if (o.kind === 'gate') {
           o.dead = true; this.scene.remove(m);
-          if (d < (this.ctx.gentle ? 7.5 : 5.4)) { this.gates++; const who = pilots.length ? pilots : gunners; for (const p of who) { this.star(p, 3); this.ctx.fx(p, 'star'); } hud.callout(pick(['WOOHOO!', 'YES!', 'ZOOM!', 'AMAZING!']), '+3 ⭐', 1); this.ctx.sfx('ring'); hud.flash('#ffe14d', .3); this.fx.burst(this.pos.clone().add(V(0, 0, -9)), ['#ffe14d', '#fff'], 30, { speed: 10, size: .2 }); }
-        } else { o.dead = true; this.scene.remove(m); if (d < o.r + 1.3) { this.fx.burst(this.pos.clone().add(V(0, 0, -12)), ['#ffb14a', '#9dff5a'], 26, { speed: 10, size: .3 }); this.hurt(); } }
+          if (d < (this.ctx.gentle ? 7.5 : 5.4)) { this.gates++; const who = pilots.length ? pilots : gunners; const mid = d < 1.5; for (const p of who) { this.star(p, mid ? 5 : 3); this.ctx.fx(p, 'star'); } hud.callout(mid ? 'BULLSEYE!' : pick(['WOOHOO!', 'YES!', 'ZOOM!', 'AMAZING!']), mid ? '+5 ⭐' : '+3 ⭐', 1); this.ctx.sfx('ring'); hud.flash('#ffe14d', .3); this.fx.burst(this.pos.clone().add(V(0, 0, -9)), ['#ffe14d', '#fff'], 30, { speed: 10, size: .2 }); }
+        } else if (o.huge) { this.kill(o); this.hurt(3, m.position); hud.callout('CRUNCH!', 'That was a big one!', 1.4); }
+        else if (this.rollK > 0 && d < o.r + 5) { this.kill(o, pilots[0]); this.ctx.sfx('whack'); hud.pop(cam, this.pos.clone().add(V(0, 1, -12)), 'BONK!', '#7dff6a'); }
+        else { o.dead = true; this.scene.remove(m); if (d < o.r + 1.3) { this.fx.burst(this.pos.clone().add(V(0, 0, -12)), ['#ffb14a', '#9dff5a'], 26, { speed: 10, size: .3 }); if (o.kind === 'rock') { this.fx.burst(this.pos.clone().add(V(0, 0, -9)), ['#8a8075', '#544d46'], 26, { speed: 9, size: .28, gravity: 3 }); this.ctx.sfx('boom'); } this.hurt(o.kind === 'rock' ? 2 : 1, m.position); } else if (o.kind === 'rock' && d < o.r + 4) { this.ctx.sfx('whoosh'); this.shake = Math.max(this.shake, .4); } }
       }
     }
     this.objs = this.objs.filter(o => !o.dead);

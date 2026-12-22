@@ -153,3 +153,5 @@ export class Stroke {
     return false;
   }
 }
+/** How hard a swing was, from .3 for a little wave to 1 for a mighty one. A tap or a key counts as a decent throw. */
+export const might = m => m?.p == null ? .55 : Math.min(1, Math.max(.3, .3 + (m.p - .2) * .95));

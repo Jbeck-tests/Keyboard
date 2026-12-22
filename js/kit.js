@@ -1,6 +1,7 @@
 // Shared building blocks: low-poly model building, particles, projectiles, HUD, mission scripting.
 import * as THREE from '../vendor/three.min.js';
 import { detail } from './creature.js';
+import { might } from './motion.js';
 export { THREE };
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -119,11 +120,11 @@ const SZ = new THREE.Vector2();
 /** Projectiles that always arrive: they home on `to` (a point or a function) over `time` seconds. */
 export class Shots {
   constructor(scene) { this.scene = scene; this.list = []; }
-  fire(obj, from, to, { time = 0.18, arc = 0, aim = false, spin = 0, trail, done } = {}) { obj.position.copy(from); this.scene.add(obj); this.list.push({ obj, from: from.clone(), to: typeof to === 'function' ? to : () => to, t: 0, time, arc, aim, spin, trail, done }); }
+  fire(obj, from, to, { time = 0.18, arc = 0, curve = 0, aim = false, spin = 0, trail, done } = {}) { obj.position.copy(from); this.scene.add(obj); this.list.push({ obj, from: from.clone(), to: typeof to === 'function' ? to : () => to, t: 0, time, arc, curve, aim, spin, trail, done }); }
   update(dt) {
     this.list = this.list.filter(s => {
       s.t += dt / s.time; const end = s.to(), k = Math.min(1, s.t), before = s.obj.position.clone();
-      s.obj.position.lerpVectors(s.from, end, k); s.obj.position.y += Math.sin(k * Math.PI) * s.arc;
+      s.obj.position.lerpVectors(s.from, end, k); s.obj.position.y += Math.sin(k * Math.PI) * s.arc; s.obj.position.x += Math.sin(k * Math.PI) * s.curve;
       if (s.aim) s.obj.lookAt(end); if (s.spin) s.obj.rotation.x += s.spin * dt; if (s.obj.isSprite) s.obj.material.rotation += s.spin * dt;
       s.trail?.(s.obj.position, before);
       if (s.t < 1) return true;
@@ -163,7 +164,7 @@ export const hud = {
   },
   prompt(p) {
     const el = $('prompt'), k = p ? p.g + p.label : ''; if (el.dataset.k !== k) {
-      el.dataset.k = k; el.hidden = !p; if (p) { el.className = 'prompt g-' + p.g; $('promptIcon').textContent = p.icon || '📱'; $('promptText').textContent = p.label; }
+      el.dataset.k = k; el.hidden = !p; if (p) { el.className = 'prompt g-' + p.g + (p.low ? ' low' : ''); $('promptIcon').textContent = p.icon || '📱'; $('promptText').textContent = p.label; }
     }
     if (p) { $('promptBar').hidden = p.frac == null; $('promptFill').style.transform = `scaleX(${clamp(p.frac || 0)})`; }
   },
@@ -173,8 +174,10 @@ export const hud = {
     $('pops').append(el); setTimeout(() => el.remove(), 1100);
   },
   flash(color, a = 0.45) { const el = $('flash'); el.style.background = color; el.animate([{ opacity: a }, { opacity: 0 }], { duration: 450 }); },
+  /** Colour creeping in from the edges of the screen. k: 0 safe to 1 trouble. */
+  danger(k, color = '#ff2a1a') { const el = $('danger'); el.style.opacity = clamp(k).toFixed(2); if (el.dataset.c !== color) { el.dataset.c = color; el.style.setProperty('--d', color); } },
   board(html) { const el = $('board'); el.hidden = !html; if (!html) el.classList.remove('top'); if (el.dataset.k !== html) { el.dataset.k = html; el.innerHTML = html; } },
-  clear() { this.board(''); $('callout').classList.remove('show'); this.goal('', ''); this.prompt(null); $('pops').replaceChildren(); for (const e of document.querySelectorAll('.cross')) e.remove(); },
+  clear() { this.danger(0); this.board(''); $('callout').classList.remove('show'); this.goal('', ''); this.prompt(null); $('pops').replaceChildren(); for (const e of document.querySelectorAll('.cross')) e.remove(); },
   cross(p, on, hot) {
     let el = $('cross' + p.slot);
     if (!on) { el?.remove(); return; }
@@ -182,6 +185,8 @@ export const hud = {
     el.style.transform = `translate(${(p.ax + 1) * 50}vw,${(1 - p.ay) * 50}vh)`; el.classList.toggle('hot', !!hot);
   },
 };
+
+export { might };
 
 // --- mission base -----------------------------------------------------------------------------------
 /** script() is a generator: yield a number to wait seconds, or a function to wait until it is true. */
@@ -192,14 +197,17 @@ export class Mission {
   }
   get players() { return this.ctx.players; }
   start() { this.run = this.script(); }
+  /** Slow motion for the big moments. secs: how long it lasts on the clock on the wall. */
+  slowmo(secs = 1.2, rate = .35) { this.slowT = secs; this.slowK = rate; }
   tick(dt) {
+    if (this.slowT > 0) { this.slowT -= dt; dt *= this.slowK; }
     this.t += dt; this.shake = Math.max(0, this.shake - dt * 1.6);
     if (this.run) {
       const ready = typeof this.wait === 'function' ? this.wait() : (this.wait -= dt) <= 0;
       if (ready) { const r = this.run.next(); if (r.done) this.run = null; else this.wait = r.value ?? 0; }
     }
     if (this.over || this.showing) return;
-    this.update(dt); this.fx.update(dt); this.shots.update(dt); hud.prompt(this.prompt);
+    this.#hands(dt); this.#mend(dt); this.update(dt); this.#hold(dt); this.fx.update(dt); this.shots.update(dt); hud.prompt(this.prompt);
   }
   jolt(n) { this.shake = Math.min(1.2, this.shake + n); }
   shakeCam(k = 1) { const s = this.shake ** 2 * k; this.camera.position.x += rand(-s, s); this.camera.position.y += rand(-s, s); this.camera.rotation.z += rand(-s, s) * .04; }
@@ -213,10 +221,30 @@ export class Mission {
     };
     this.prompt = null; this.ctx.sfx('power');
   }
+  /** Too many knocks? Nobody loses: everyone shakes until things are mended, and nothing can hurt meanwhile. */
+  rescue(label, icon, done) { if (this.help) return; if (this.prompt) return done(); this.help = { p: { g: 'shake', label, icon, frac: 0 }, done }; this.prompt = this.help.p; }
+  #mend(dt) {
+    const h = this.help; if (!h) return; const n = Math.max(1, this.players.length), own = this.prompt === h.p; if (own) h.p.frac += dt * (.09 + this.players.reduce((a, p) => a + p.energy, 0) / n / 2.2);
+    if (own && h.p.frac < 1) return; if (own) this.prompt = null; this.help = null; this.ctx.sfx('power'); h.done();
+  }
   /** A quick physical move. Resolves with the set of players who did it. */
   ask(g, label, icon) { this.prompt = { g, label, icon }; this.did = new Set(); this.upSeen = new Map(this.players.map(p => [p, p.up > .9])); }
   didMove(p) { if (this.prompt && this.did && !this.did.has(p)) { this.did.add(p); this.ctx.fx(p, 'pop'); this.onDid?.(p); } }
-  gesture(p) { if (this.did && this.prompt && this.prompt.g !== 'shake') this.didMove(p); }
+  gesture(p, m) { if (this.did && this.prompt && this.prompt.g !== 'shake') this.didMove(p); if (this.grips?.has(p)) this.#launch(p, m); }
+  /** p.hand: where the phone points right now (right, up, towards the TV). Without a motion sensor it follows the finger or the mouse. */
+  #hands(dt) { for (const p of this.players) { const h = p.hand ||= V(0, .3, .8), v = p.vec; h.lerp(v ? tmp.set(v[0], v[1], v[2]) : tmp.set(p.ax * .75, .3 + p.ay * .55, .7), 1 - Math.exp(-20 * dt)); } }
+  /** Everyone holds one of these, it follows their phone, and a swing throws it. Ends when the first one lands; the others follow by themselves.
+   *  make(p): the thing, at(p, i, n): where it is held, land(p, obj, first, power): it arrived. */
+  *hurl(label, icon, { make, at, to, time = 1.1, arc = 4, curve = 5, spin = 9, trail, land }) {
+    this.ask('swing', label, icon); const L = [...this.players], t0 = this.t; this.grips = new Map(L.map((p, i) => { const obj = make(p); this.scene.add(obj); return [p, { obj, at: () => at(p, i, L.length), k: 0 }]; })); this.toss = { to, time, arc, curve, spin, trail, land, n: 0 };
+    yield () => this.toss.n > 0 || !this.grips.size && !L.length || (this.t - t0 > 11 && (this.#rest(), false)); this.prompt = null; this.#rest();
+  }
+  #rest() { for (const p of [...this.grips.keys()]) this.#launch(p, { p: .3 }); }
+  #launch(p, m) {
+    const g = this.grips.get(p), T = this.toss, k = might(m); this.grips.delete(p); this.ctx.sfx('whoosh'); if (k > .85) hud.pop(this.camera, g.obj.position, 'MIGHTY THROW!', '#ffe14d');
+    this.shots.fire(g.obj, g.obj.position, T.to, { time: T.time * (1.15 - k * .25), arc: T.arc * (.6 + k * .6), curve: T.curve * (m?.d || 0), spin: T.spin, trail: T.trail, done: () => T.land(p, g.obj, T.n++ === 0, k) });
+  }
+  #hold(dt) { if (this.grips) for (const g of this.grips.values()) { g.k = Math.min(1, g.k + dt * 3); g.size ??= g.obj.scale.x; g.obj.scale.setScalar(g.size * g.k * (2 - g.k)); g.obj.position.copy(g.at()); } }
   /** Little helpers never aim: their crosshair drifts to the nearest target for them. */
   autoAim(p, pos, dt) { const s = pos ? pos.clone().project(this.camera) : { x: 0, y: 0 }; p.ax = damp(p.ax, clamp(s.x, -.95, .95), 7, dt); p.ay = damp(p.ay, clamp(s.y, -.8, .9), 7, dt); }
   star(p, n = 1, pos) { if (p) p.stars += n; this.ctx.team.stars += n; if (pos) hud.pop(this.camera, pos, '+' + n + ' ⭐', p?.color || '#ffd84d'); }

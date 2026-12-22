@@ -4,9 +4,9 @@ Living-room adventures for kids, and a set of sports for the grown-ups. The TV i
 
 | Adventure | What the kids do |
 | --- | --- |
-| **Star Patrol** | One flies by tilting, the others point their phones at the TV and blast. Ends with a boss ship and a torpedo launched by swinging the phone. |
-| **Dino Ride** | Ride a T-Rex, Longneck or Pterodactyl. Steer, toss fruit to hungry babies, and really jump, duck and roar to outrun a volcano. |
-| **Monster Arena** | Pick a monster, shake to charge, swing to attack, lift the phone to shield, then befriend the wild monsters. There are 24 to collect. |
+| **Star Patrol** | One flies by tilting, the others point their phones at the TV and blast. A flick of the pilot's phone does a barrel roll. Rocks and lasers crack the windscreen, and when the shields run out everyone shakes to fix the ship. Ends with a boss ship and torpedoes thrown by swinging the phones. |
+| **Dino Ride** | Ride a T-Rex, Longneck or Pterodactyl. Steer, toss fruit to hungry babies, and really jump, duck and roar. Then the volcano goes up: steer away from falling rocks and outrun the lava behind you. |
+| **Monster Arena** | Pick a monster, shake to charge, swing to attack, lift the phone to shield. They fight back: jump over shockwaves, lean away from charges and rocks, and swing at the right moment to bat an attack back. Then befriend the wild monsters. There are 24 to collect. |
 
 One to four players. Nobody can lose, a narrator reads things aloud, and every motion also works by tapping.
 
@@ -50,6 +50,8 @@ There are 24 in all, and each also has a rare sparkly rainbow version. Open the 
 The book is saved in the TV's browser. Clearing that browser's site data, or playing on another computer, starts a new one.
 
 ### Toddlers and preschoolers
+
+The three adventures get tense, but nobody can lose. Too many knocks only means everyone shakes their phone until the ship, dinosaur or monsters are ready again. The pace button on the TV gives younger children longer warnings and slower attacks.
 
 The default pace is *little kids*: slower, softer roars, fewer hazards, bigger catch zones. Change it on the start screen.
 On a toddler's phone turn on **little helper** in the lobby. The whole screen becomes one button, aiming is automatic, it can't get knocked out, and it can't start, stop or quit the game. Menus on every phone need a one second hold.

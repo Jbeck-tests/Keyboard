@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Motion, upVector } from '../js/motion.js';
+import { Motion, upVector, might } from '../js/motion.js';
 const near = (a, b, e = 0.02) => assert.ok(Math.abs(a - b) < e, `${a} ≈ ${b}`);
 
 test('flat phone: up points out of the screen', () => near(upVector(0, 0).z, 1));
@@ -41,4 +41,9 @@ test('a hard flick is a swing once, gentle motion is not', () => {
   assert.equal(m.accel(16, 0, 0, 200), false);
   for (let t = 300; t < 1200; t += 30) m.accel(14, 0, 0, t);
   assert.ok(m.energy > 0.7);
+});
+
+test('a harder swing throws harder, and a tap still counts', () => {
+  assert.ok(might({ p: .3 }) < might({ p: .6 }) && might({ p: .6 }) < might({ p: .9 }));
+  near(might({ p: 0 }), .3); near(might({ p: 2 }), 1); near(might(), .55);
 });
