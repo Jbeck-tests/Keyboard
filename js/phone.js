@@ -2,6 +2,7 @@
 import { Motion, Swing } from './motion.js';
 import { joinRoom } from './net.js';
 import { unlock, sfx } from './audio.js';
+import { fresh } from './fresh.js';
 
 const $ = id => document.getElementById(id), app = $('app'), M = new Motion(), W = new Swing();
 const store = { get pid() { try { return localStorage.cqPid ||= Math.random().toString(36).slice(2) + Date.now().toString(36); } catch { return this.tmp ||= Math.random().toString(36).slice(2); } }, get avatar() { try { return localStorage.cqAvatar; } catch {} }, get little() { try { return localStorage.cqLittle === '1'; } catch { return false; } }, set little(v) { try { localStorage.cqLittle = v ? '1' : '0'; } catch {} }, set avatar(v) { try { localStorage.cqAvatar = v; } catch {} } };
@@ -72,7 +73,7 @@ function render() {
   drawPrompt(); const { prompt, meter, ...rest } = ui, k = JSON.stringify(rest); if (k === key) return; key = k; fire = false; menu = false;
   const top = (title, menuBtn) => { const i = el('i', { textContent: ui.me.avatar }); i.style.background = ui.me.color; return el('div', { className: 'top' }, i, el('h2', { textContent: title }), ...(menuBtn ? [holdButton('Hold for menu', showMenu)] : [])); };
   const tile = m => { const b = el('button', { className: 'opt mission', onclick: () => act('mission', m.id) }, el('i', { textContent: m.icon }), m.name); b.style.background = m.color; return b; };
-  if (ui.s === 'lobby') app.replaceChildren(top('Who are you?'), avatars(), el('div', { className: 'tabs' }, ...[[false, '🚀 Adventures'], [true, '🎾 Couch Sports']].map(([v, t]) => el('button', { textContent: t, className: sportsTab === v ? 'on' : '', onclick: () => { sportsTab = v; buzz(15); key = ''; render(); } }))), el('div', { className: 'scroll' }, ...(sportsTab ? [el('div', { className: 'row' }, ...ui.missions.filter(m => m.sport).map(tile))] : ui.missions.filter(m => !m.sport).map(tile)), ...(sportsTab ? [] : [el('button', { className: 'opt bookb', onclick: () => act('book') }, el('i', { textContent: '📖' }), el('span', {}, 'Monster Book', el('small', { textContent: ui.book + ' found' })))])), ...(sportsTab ? [] : [el('button', { className: 'quiet', textContent: ui.little ? 'Little helper is on. Turn off' : 'Phone for a toddler? Turn on little helper', onclick: () => setLittle(!ui.little) })]));
+  if (ui.s === 'lobby') app.replaceChildren(top('Who are you?'), avatars(), el('div', { className: 'tabs' }, ...[[false, '🚀 Adventures'], [true, '🎾 Couch Sports']].map(([v, t]) => el('button', { textContent: t, className: sportsTab === v ? 'on' : '', onclick: () => { sportsTab = v; buzz(15); key = ''; render(); } }))), el('div', { className: 'scroll' }, ...(sportsTab ? [ui.missions.some(m => m.sport) ? el('div', { className: 'row' }, ...ui.missions.filter(m => m.sport).map(tile)) : el('p', { className: 'say', textContent: 'The TV is running an older version without the sports. Refresh the page on the TV, then scan its new code.' })] : ui.missions.filter(m => !m.sport).map(tile)), ...(sportsTab ? [] : [el('button', { className: 'opt bookb', onclick: () => act('book') }, el('i', { textContent: '📖' }), el('span', {}, 'Monster Book', el('small', { textContent: ui.book + ' found' })))])), ...(sportsTab ? [] : [el('button', { className: 'quiet', textContent: ui.little ? 'Little helper is on. Turn off' : 'Phone for a toddler? Turn on little helper', onclick: () => setLittle(!ui.little) })]));
   else if (ui.s === 'book') { // keep the scroll position while pages turn
     const at = app.querySelector('.scroll.pages')?.scrollTop || 0, list = el('div', { className: 'scroll pages' }, el('div', { className: 'dex' }, ...ui.dex.map(([id, name, img]) => el('button', { className: (name ? '' : 'unknown') + (ui.page === id ? ' on' : ''), onclick: () => act('page', id) }, el('img', { src: img, alt: '' }), name || '???'))));
     app.replaceChildren(top(`Monster Book · ${ui.count}`), list, el('button', { className: 'big', textContent: 'Close the book', onclick: () => act('back') })); list.scrollTop = at;
@@ -137,3 +138,4 @@ function drawPrompt() {
 $('prompt').onpointerdown = () => { if (!ui.prompt || ui.prompt.g === 'done') return; touch.e = Math.min(1, touch.e + .5); buzz(15); send({ t: 'g', g: 'tap' }); };
 document.addEventListener('contextmenu', e => e.preventDefault());
 joinScreen();
+fresh(() => !net);

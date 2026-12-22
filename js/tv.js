@@ -9,6 +9,7 @@ import { Space } from './space.js';
 import { Dino } from './dino.js';
 import { Battle } from './battle.js';
 import { Gfx } from './gfx.js';
+import { fresh } from './fresh.js';
 import { loadAll, need } from './assets.js';
 import { Valley, cx, slope } from './valley.js';
 import { Particles } from './kit.js';
@@ -227,4 +228,5 @@ function frame(now) {
 addEventListener('resize', resize); resize(); draw(); $('begin').disabled = true;
 loadAll(k => { $('begin').textContent = `Waking the dinosaurs… ${Math.round(k * 100)}%`; }).then(() => new Promise(r => setTimeout(r, 30))).then(() => { home = makeHome(); resize(); $('begin').disabled = false; $('begin').textContent = "Let's go!"; document.body.classList.add('ready'); prev = performance.now(); (async () => { for (const m of ROSTER) await need([m.id]); })(); }).catch(e => { console.error(e); $('begin').textContent = 'Could not load. Check the internet and refresh.'; });
 requestAnimationFrame(frame);
+fresh(() => G.state === 'title', Object.values(MISSIONS).filter(m => m.file).map(m => `js/sports/${m.file}.js`));
 if (new URLSearchParams(location.search).has('debug')) window.cq = { home: () => home, G, step, renderer, act, keys, addKeyboard, choose, play, lobby, onMessage, sport, book, page, gfx, render: () => gfx.render(G.mission.scene, G.mission.camera, 1) };
